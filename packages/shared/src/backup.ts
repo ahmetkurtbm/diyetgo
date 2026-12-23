@@ -77,7 +77,8 @@ export function upgrade(value: unknown, today: string): unknown {
   return envelope === value ? value : envelope
 }
 
-const collectionSchemas = {
+/** Her koleksiyonun kayıt şeması. */
+export const collectionSchemas = {
   clients: clientSchema,
   measurements: measurementSchema,
   foods: foodSchema,

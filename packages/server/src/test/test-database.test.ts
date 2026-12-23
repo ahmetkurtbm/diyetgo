@@ -44,6 +44,7 @@ describe('migrations', () => {
       'plan_meal_items',
       'plan_meals',
       'recipe_ingredients',
+      'record_changes',
       'users',
     ])
   })

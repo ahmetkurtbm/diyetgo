@@ -22,7 +22,7 @@ Diyetisyenler için danışan, ölçüm, besin, beslenme planı, randevu ve besl
 
 ### Teknik kararlar
 
-- **Aynı sözleşme, iki uygulama.** Demo (localStorage) ve gerçek API aynı test senaryolarına karşı çalıştırılır; ikisinin farklı davranması testte yakalanır.
+- **Aynı sözleşme, iki uygulama.** Demo ve hesaplı sürüm aynı iş kurallarını kullanır ve aynı test senaryolarına karşı çalıştırılır; hesaplı sürümde her senaryodan sonra ikinci bir cihazın aynı kayıtları gördüğü de denetlenir.
 - **Eşzamanlılık veritabanında.** Randevu çakışması ve hedef dönemi kontrolleri kilitli işlemlerde yapılır.
 - **Zaman doğru.** Tarih hesapları `Europe/Istanbul` saat dilimine göre; testler makinenin saat diliminden bağımsız.
 - **Yayına hazır PWA.** Telefona kurulur, çevrimdışı açılır, yeni sürümde formu kaybettirmeden güncellenir.
@@ -63,7 +63,7 @@ Diyetisyenler için danışan, ölçüm, besin, beslenme planı, randevu ve besl
   - *Serbest menü:* Besin eşleştirmesi ve değer hesabı olmadan, her gün ve öğün için tamamen elle yazılır (metin öğünün `notes` alanında tutulur). "Yazımı düzelt" boşluk ve noktalamayı, aralık yazımını ("7 - 8" → "7-8"), satır başı büyük harfi ve Türkçe karakteri eksik bilinen kelimeleri (yogurt → yoğurt) düzeltir; gerçek bir yazım denetimi değildir. Planın altındaki **Öneriler** alanına diyetisyen kendi önerilerini yazar (ör. "Günde 2-2,5 litre su için", "Haftada 2 gün balık"); PDF'te menünün altında, her satır konusuna uygun simgeyle (su damlası, balık, yaprak, baklagil, çiçek) şekilli bir bölüm olarak çıkar. "PDF ve Canva" penceresi belgeyi (danışan, tarih, diyetisyen adı, öğün sırası) beş tasarımdan biriyle (Pembe çiçek, Lavanta, Nane papatyası, Şeftali lale, Gökyüzü mavisi; her biri farklı renk, çiçek türü ve yan şerit deseni) A4 PDF olarak indirir; Canva için düz metin veya biçimli metin olarak kopyalar. PDF tarayıcıda üretilir (her sayfa bir görseldir, metin seçilemez).
   - Her iki türde plan kopyalama (aynı veya başka danışana), arşivleme ve silme.
   - **Değişim sistemi:** Öğüne besin yerine değişim girilebilir (ekmek, süt, et, sebze, meyve, yağ, kuru baklagil; "Değişim gir" ile adet olarak). Değişimler `baseUnit: "exchange"` olan besinlerdir: değerleri 1 değişim başınadır, plandaki miktar değişim sayısıdır. Başlangıç değerleri yaklaşıktır ve Besinler ekranından değiştirilebilir. Plan ekranı kullanılan değişimlerin eşdeğer örneklerini (ör. 1 ekmek değişimi = 1 ince dilim ekmek) gösterir.
-  - **Gün ve öğün kopyalama:** Bir günün tüm öğünleri seçilen günlere, bir öğün başka günlere / öğün türlerine / seçeneklere kopyalanır. Hedefte öğün varsa besinler o öğünün sonuna eklenir (`POST /api/meal-plans/:id/copy-meals`).
+  - **Gün ve öğün kopyalama:** Bir günün tüm öğünleri seçilen günlere, bir öğün başka günlere / öğün türlerine / seçeneklere kopyalanır. Hedefte öğün varsa besinler o öğünün sonuna eklenir.
   - **Metinden ekle:** Öğüne "8 yemek kaşığı pirinç pilavı" gibi satırlar yazılır; miktar (aralıkta ortalama), ölçü ve besin otomatik bulunur, gram karşılığı besinin porsiyonundan ya da varsayılan ev ölçülerinden (1 yemek kaşığı ≈ 15 g, 1 kase ≈ 200 g…) hesaplanır. Diyetisyen önizlemede düzeltip onaylar. Ölçüler ve yemek değerleri yaklaşıktır.
 - **Yedek (demo modu):** Ayarlar'dan tüm veriler tek bir yedek dosyası olarak indirilir ve başka tarayıcıya/cihaza geri yüklenir. Tarayıcı izinsiz dosya indiremediği için yedek kendiliğinden alınmaz; son yedeğin üzerinden bir hafta geçince uygulama hatırlatır.
 - **Verilerimi sil (API modu):** Ayarlar ekranından, e-posta adresi yazılarak; diyetisyenin tüm kayıtları kalıcı olarak silinir. Giriş hesabı auth projesindedir, burada silinmez. Demo modunda hesap yoktur.
@@ -157,17 +157,12 @@ Arayüzü bu API ile açmak için `packages/web/.env.local` dosyasına `VITE_DAT
   |---|---|
   | Sağlık | `GET /api/health` (oturum gerektirmez) |
   | Hesap | `GET /api/me`, `DELETE /api/account` (tüm kayıtları siler, giriş hesabı auth'ta kalır), `POST /api/import` (yedek dosyası) |
-  | Danışanlar | `GET/POST /api/clients`, `GET/PUT/DELETE /api/clients/:id`, `PUT /api/clients/:id/archived`, `GET /api/clients/:id/measurements`, `GET /api/clients/:id/goals` |
-  | Ölçümler, hedefler | `POST /api/measurements`, `PUT/DELETE /api/measurements/:id`; `POST /api/goals`, `PUT/DELETE /api/goals/:id` |
-  | Besinler ve tarifler | `GET/POST /api/foods`, `GET/PUT/DELETE /api/foods/:id`, `PUT /api/foods/:id/archived`, `GET /api/foods/:id/plan-count`, `GET /api/foods/ingredients`, `PUT /api/foods/:id/ingredients` |
+  | Eşitleme | `POST /api/sync` (cihazdaki değişiklikleri gönderir, yenileri alır), `GET /api/sync/snapshot` (bütün kayıtlar, sayfa sayfa) |
   | İlaçlar, hastalıklar, öneriler | `GET /api/clients/:id/medications` (`conditions`, `recommendations`); `POST /api/medications`, `PUT/DELETE /api/medications/:id` (aynı biçimde `conditions`, `recommendations`) |
-  | Öğün türleri | `GET/POST /api/meal-types`, `PUT/DELETE /api/meal-types/:id`, `PUT /api/meal-types/:id/archived` |
-  | Planlar | `GET/POST /api/meal-plans`, `GET/PUT/DELETE /api/meal-plans/:id`, `PUT /api/meal-plans/:id/archived`, `POST /api/meal-plans/:id/copy` |
   | Plan öğünleri ve içerikleri | `POST /api/plan-meals`, `PUT/DELETE /api/plan-meals/:id`; `POST /api/plan-meal-items`, `PUT/DELETE /api/plan-meal-items/:id` |
-  | Randevular | `GET/POST /api/appointments` (`from`, `to`, `clientId`, `status` filtreleri), `PUT/DELETE /api/appointments/:id`, `POST /api/appointments/:id/cancel` |
 
   Sağlık kontrolü dışındaki tüm uçlar giriş ister. Hatalar `{ "error": { "code", "message", "fieldErrors", "conflictingIds" } }` biçiminde döner: `validation` (400), `unauthorized` (401), `forbidden` (403; istek gate'ten gelmiyor), `not_found` (404; başka diyetisyenin kaydı da böyle görünür), `conflict` ve `restricted` (409). İlişkili kaydı olan danışan, besin veya öğün türü veritabanındaki `RESTRICT` kuralı nedeniyle silinemez. Randevu çakışması ve hedef dönemi kontrolleri, eşzamanlı istekler birbirini görecek şekilde kilitli işlemlerde yapılır.
-- **İki modun aynı davranması:** `packages/web/src/data/repository-contract.ts` içindeki senaryolar hem demo implementasyonuna (`npm test -w @diyetgo/web`) hem de gerçek HTTP üzerinden API implementasyonuna (`npm test -w @diyetgo/server`) karşı çalıştırılır.
+- **İki modun aynı davranması:** `packages/web/src/data/repository-contract.ts` içindeki senaryolar hem demo implementasyonuna (`npm test -w @diyetgo/web`) hem de cihaz deposu, gerçek HTTP ve PostgreSQL ile hesaplı sürüme (`npm test -w @diyetgo/server`) karşı çalıştırılır.
 
 `npm run dev:server` dış ağa açılmamalıdır: yalnızca `127.0.0.1` adresini dinler ve `Host` başlığı `localhost`, `127.0.0.1` veya `[::1]` olmayan istekleri `403` ile reddeder; böylece başka bir site DNS rebinding ile yerel API'ye erişemez.
 
@@ -217,7 +212,7 @@ diyetgo/
     └── web/            # @diyetgo/web: React + TypeScript + Vite + Tailwind CSS arayüzü
         └── src/
             ├── components/   # ortak arayüz bileşenleri ve uygulama kabuğu
-            ├── data/         # repository arayüzleri; api/ (HTTP) ve demo/ (localStorage) implementasyonları
+            ├── data/         # repository arayüzleri; local/ (ortak iş kuralları), demo/ (localStorage), sync/ (cihazdaki kopya ve eşitleme), api/ (HTTP)
             ├── features/     # ekranlar (danışanlar, besinler, planlar, randevular, hedefler…)
             └── lib/          # biçimlendirme, etiketler, form yardımcıları
 ```
@@ -234,7 +229,12 @@ Bileşenler veriye yalnızca `packages/web/src/data/repositories.ts` içindeki r
 
 Tamamlanmayan işler:
 
-- **Çevrimdışı çalışma:** API modunda kayıt için internet gerekir; çevrimdışı değişikliklerin sonradan gönderilmesi henüz yazılmadı.
+- **Çevrimdışı çalışma ve eşitleme (API modu):** Kayıtların bir kopyası cihazda (IndexedDB) durur. Her değişiklik önce oraya yazılır, sonra sunucuya gönderilir; internet yoksa bağlantı gelince gider.
+  - Aynı kayıt iki cihazda değişirse sonra yapılan geçerlidir. Plana öğün veya tarife malzeme eklemek, başka cihazda değişen başlığı ya da adı geri almaz. Eski hâli 90 gün `record_changes` tablosunda kalır; bunu gösteren bir ekran yoktur.
+  - Başka cihazda değişen veya kullanılan kayıt silinmez. Silinmiş bir plana başka cihazda çevrimdışı eklenenler ise plana dönmez.
+  - İki cihaz çevrimdışıyken aynı saate randevu verebilir; ikisi de kalır.
+  - Çıkış yapınca cihazdaki kopya silinir. Çıkış yapılmamış cihazda kayıtlar tarayıcıda durur.
+  - Bir cihazda ilk açılış internet ister.
 - **Yayına alma ve KVKK:** Hesaplı sürüm henüz yayında değil. Açık rıza ve aydınlatma metinleri, erişim kayıtları ve yedekleme henüz yapılmadı; bu yüzden gerçek kişisel veya sağlık verisi kullanılmamalıdır.
 - **Danışan hesapları:** Danışanın kendi verisini görmesi ve girmesi (danışan uygulaması) henüz yok; danışana şimdilik haftalık rapor görseli gönderilebilir.
 

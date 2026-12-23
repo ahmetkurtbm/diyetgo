@@ -1,23 +1,34 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAccount } from '../../components/layout/account-context'
-import { createApiRepositories } from '../../data/api/repositories'
+import { RepositoryError, type AccountControls, type SyncControls, type SyncStatus } from '../../data/repositories'
 import { AuthGate } from './AuthGate'
 
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-const fetchMock = vi.fn<typeof fetch>()
-const onUnauthorized = vi.fn()
+const { signOut } = vi.hoisted(() => ({ signOut: vi.fn() }))
+vi.mock('../../data/api/gate', () => ({ signOut, goToLogin: vi.fn() }))
+
+const ayse = { id: 'a', name: 'Ayşe', email: 'ayse@example.com', canSignOut: true }
+const open = vi.fn<AccountControls['open']>()
+const forgetDevice = vi.fn(async () => undefined)
+let status: SyncStatus
+let closeTab = () => {}
 
 function Name() {
   const account = useAccount()!
-  return <p>{`${account.name}, ${account.signOut ? 'çıkış var' : 'çıkış yok'}`}</p>
+  return (
+    <>
+      <p>{account.name}</p>
+      {account.signOut && <button onClick={account.signOut}>Çıkış</button>}
+    </>
+  )
 }
 
 function setup() {
-  const { account } = createApiRepositories({ fetch: fetchMock, onUnauthorized })
+  const controls: AccountControls = { open, forgetDevice, importBackup: vi.fn(), remove: vi.fn(), onClosed: (listener) => ((closeTab = listener), () => undefined) }
+  const sync: SyncControls = { status: () => status, subscribe: () => () => undefined, now: async () => undefined }
   render(
-    <AuthGate controls={account!}>
+    <AuthGate controls={controls} sync={sync}>
       <Name />
     </AuthGate>,
   )
@@ -25,32 +36,59 @@ function setup() {
 }
 
 beforeEach(() => {
-  fetchMock.mockReset()
-  onUnauthorized.mockReset()
+  vi.clearAllMocks()
+  status = { state: 'idle', pending: 0, message: null }
+  open.mockResolvedValue(ayse)
 })
 
 describe('AuthGate', () => {
-  it('giriş yapmış diyetisyene uygulamayı açar', async () => {
-    fetchMock.mockResolvedValueOnce(json(200, { name: 'Ayşe', email: 'ayse@example.com', canSignOut: true }))
+  it('başka sekmede çıkış yapılınca kayıtları göstermez ve hesabı kendiliğinden yeniden açmaz', async () => {
     setup()
-    expect(await screen.findByText('Ayşe, çıkış var')).toBeDefined()
-    expect(onUnauthorized).not.toHaveBeenCalled()
+    await screen.findByText('Ayşe')
+    act(() => closeTab())
+    expect(screen.getByText('Çıkış yapıldı')).toBeDefined()
+    expect(screen.queryByText('Ayşe')).toBeNull()
+    expect(open).toHaveBeenCalledOnce()
   })
 
-  it('oturum yoksa giriş sayfasına yollar ve uygulamayı göstermez', async () => {
-    fetchMock.mockResolvedValueOnce(json(401, { message: 'Önce giriş yapmalısın.' }))
+  it('oturum yoksa uygulamayı göstermez', async () => {
+    open.mockRejectedValue(new RepositoryError('unauthorized', 'Kapalı'))
     setup()
-    await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalledOnce())
-    expect(screen.queryByText(/çıkış/)).toBeNull()
-    expect(screen.getByText('Oturum kontrol ediliyor…')).toBeDefined()
+    await vi.waitFor(() => expect(open).toHaveBeenCalled())
+    expect(screen.queryByText('Ayşe')).toBeNull()
+    expect(screen.getByText('Kayıtlarınız hazırlanıyor…')).toBeDefined()
   })
 
-  it('sunucuya ulaşılamazsa hata gösterir; tekrar denenebilir', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('failed'))
+  it('açılamazsa hata gösterir; tekrar denenebilir', async () => {
+    open.mockRejectedValueOnce(new RepositoryError('offline', 'Sunucuya ulaşılamadı.'))
     const user = setup()
-    expect(await screen.findByText(/Sunucuya ulaşılamadı/)).toBeDefined()
-    fetchMock.mockResolvedValueOnce(json(200, { name: 'Ayşe', email: 'ayse@example.com', canSignOut: false }))
-    await user.click(screen.getByRole('button', { name: /Tekrar dene/ }))
-    expect(await screen.findByText('Ayşe, çıkış yok')).toBeDefined()
+    await user.click(await screen.findByRole('button', { name: /Tekrar dene/ }))
+    expect(await screen.findByText('Ayşe')).toBeDefined()
+  })
+
+  it('her şey gönderildiyse cihazdaki kopyayı silip çıkar', async () => {
+    const user = setup()
+    await user.click(await screen.findByRole('button', { name: 'Çıkış' }))
+    await vi.waitFor(() => expect(signOut).toHaveBeenCalledOnce())
+    expect(forgetDevice).toHaveBeenCalledOnce()
+  })
+
+  it('internet yokken çıkmaz ve kayıtları silmez', async () => {
+    status = { state: 'offline', pending: 2, message: null }
+    const user = setup()
+    await user.click(await screen.findByRole('button', { name: 'Çıkış' }))
+    expect(await screen.findByText('Çıkış için internet gerekir')).toBeDefined()
+    expect(forgetDevice).not.toHaveBeenCalled()
+    expect(signOut).not.toHaveBeenCalled()
+  })
+
+  it('gönderilemeyen değişiklik varsa silmeden önce sorar', async () => {
+    status = { state: 'error', pending: 2, message: 'x' }
+    const user = setup()
+    await user.click(await screen.findByRole('button', { name: 'Çıkış' }))
+    expect(await screen.findByText(/2 değişiklik sunucuya gönderilemedi/)).toBeDefined()
+    expect(forgetDevice).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Yine de çık' }))
+    await vi.waitFor(() => expect(signOut).toHaveBeenCalledOnce())
   })
 })

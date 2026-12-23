@@ -1,8 +1,7 @@
 /** Diyetisyen hesabı: ilk girişte açılır, istenirse tüm kayıtlarıyla silinir. */
-import { eq, inArray, sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
 import type { GateUser } from '../identity'
-import { insertDefaultMealTypes } from './meal-types'
 import {
   appointments,
   clientConditions,
@@ -18,6 +17,15 @@ import {
   users,
 } from '../db/schema'
 
+/** Yeni diyetisyen hesabı bu öğün türleriyle başlar. */
+export const DEFAULT_MEAL_TYPES = [
+  { name: 'Kahvaltı', sortOrder: 10 },
+  { name: 'Ara öğün (sabah)', sortOrder: 20 },
+  { name: 'Öğle', sortOrder: 30 },
+  { name: 'Ara öğün (ikindi)', sortOrder: 40 },
+  { name: 'Akşam', sortOrder: 50 },
+] as const
+
 /** auth hesabının buradaki kimliği. İlk girişte hesap, varsayılan öğün türleriyle birlikte açılır. */
 export async function ownerIdFor(db: Db, { authId, name, email }: GateUser): Promise<string> {
   const find = async () => (await db.select().from(users).where(eq(users.authId, authId)))[0]
@@ -30,7 +38,7 @@ export async function ownerIdFor(db: Db, { authId, name, email }: GateUser): Pro
   }
   const created = await db.transaction(async (tx) => {
     const [row] = await tx.insert(users).values({ authId, name, email }).onConflictDoNothing().returning({ id: users.id })
-    if (row) await insertDefaultMealTypes(tx, row.id)
+    if (row) await tx.insert(mealTypes).values(DEFAULT_MEAL_TYPES.map((type) => ({ ...type, ownerId: row.id })))
     return row
   })
   // Uygulama açılışta aynı anda birkaç istek gönderir; hesabı onlardan biri açmış olabilir.
@@ -41,7 +49,8 @@ export async function ownerIdFor(db: Db, { authId, name, email }: GateUser): Pro
 
 /**
  * Silme sırası `RESTRICT` bağlarına göredir: önce planlar (öğün ve içerikleri `CASCADE` ile gider) ve
- * danışana bağlı kayıtlar, sonra tarif malzemeleri, besin, öğün türü, danışanlar ve en son kullanıcı.
+ * danışana bağlı kayıtlar, sonra tarif malzemeleri, besin, öğün türü, danışanlar ve en son kullanıcı. Değişiklik geçmişi
+ * kullanıcı satırıyla birlikte silinir.
  *
  * Her şey tek işlemdedir: kullanıcı satırı en başta kilitlenir (aynı anda kayıt ekleyen istekler
  * bekler, `owner_id` bağı satır kilidi ister) ve kullanıcı satırı aynı işlemde silinir. Böylece silme
@@ -54,8 +63,7 @@ export async function deleteOwnerData(db: Db, ownerId: string): Promise<void> {
     for (const table of [appointments, clientGoals, measurements, clientMedications, clientConditions, clientRecommendations]) {
       await tx.delete(table).where(eq(table.ownerId, ownerId))
     }
-    const ownFoods = tx.select({ id: foods.id }).from(foods).where(eq(foods.ownerId, ownerId))
-    await tx.delete(recipeIngredients).where(inArray(recipeIngredients.recipeId, ownFoods))
+    await tx.delete(recipeIngredients).where(eq(recipeIngredients.ownerId, ownerId))
     await tx.delete(foods).where(eq(foods.ownerId, ownerId))
     await tx.delete(mealTypes).where(eq(mealTypes.ownerId, ownerId))
     await tx.delete(clients).where(eq(clients.ownerId, ownerId))

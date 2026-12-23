@@ -64,6 +64,20 @@
       "when": 1798024854623,
       "tag": "0008_drop_local_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798028945713,
+      "tag": "0009_offline_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798030232016,
+      "tag": "0010_change_origin",
+      "breakpoints": true
     }
   ]
 }

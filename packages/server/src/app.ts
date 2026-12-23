@@ -3,13 +3,12 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import type { Db } from './db/client'
 import { ApiError, errorHandler } from './errors'
 import { IDENTITY_HEADER, LOCAL_USER, readIdentity } from './identity'
-import { appointmentsRouter } from './routes/appointments'
-import { clientsRouter } from './routes/clients'
-import { foodsRouter, mealTypesRouter } from './routes/foods'
-import { mealPlansRouter, planMealItemsRouter, planMealsRouter } from './routes/meal-plans'
-import { conditionsRouter, goalsRouter, measurementsRouter, medicationsRouter, recommendationsRouter } from './routes/records'
 import { deleteOwnerData, ownerIdFor } from './services/account'
 import { importBackup } from './services/import'
+import { snapshot, sync } from './services/sync'
+
+/** İsteğin hangi hesap için gönderildiği (`/api/me` yanıtındaki `id`). */
+export const ACCOUNT_HEADER = 'x-account-id'
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -44,8 +43,14 @@ export function createApp(db: Db, { signingSecret }: { signingSecret: string | u
   })
   app.get('/api/me', (_req, res) => {
     const { name, email } = res.locals.user
-    // Yerelde gate olmadığı için çıkış da yoktur.
-    res.json({ name, email, canSignOut: signingSecret !== undefined })
+    // `id`, cihazdaki kopyanın kime ait olduğunu belirler. Yerelde gate olmadığı için çıkış da yoktur.
+    res.json({ id: res.locals.ownerId, name, email, canSignOut: signingSecret !== undefined })
+  })
+  // Cihaz, ekrandaki kayıtların kime ait olduğunu söyler. O tarayıcıda başka biri giriş yapmışsa hiçbir
+  // şey okunmaz, yazılmaz veya silinmez.
+  app.use('/api', (req, res, next) => {
+    if (req.get(ACCOUNT_HEADER) !== res.locals.ownerId) throw new ApiError('conflict', 'Bu tarayıcıda başka bir hesapla giriş yapılmış. Sayfayı yenileyin.')
+    next()
   })
   app.delete('/api/account', async (_req, res) => {
     await deleteOwnerData(db, res.locals.ownerId)
@@ -55,19 +60,12 @@ export function createApp(db: Db, { signingSecret }: { signingSecret: string | u
   app.post('/api/import', express.text({ type: 'application/json', limit: '4mb' }), async (req, res) => {
     res.json(await importBackup(db, res.locals.ownerId, typeof req.body === 'string' ? req.body : ''))
   })
-  app.use(express.json())
-  app.use('/api/clients', clientsRouter(db))
-  app.use('/api/measurements', measurementsRouter(db))
-  app.use('/api/goals', goalsRouter(db))
-  app.use('/api/medications', medicationsRouter(db))
-  app.use('/api/conditions', conditionsRouter(db))
-  app.use('/api/recommendations', recommendationsRouter(db))
-  app.use('/api/foods', foodsRouter(db))
-  app.use('/api/meal-types', mealTypesRouter(db))
-  app.use('/api/meal-plans', mealPlansRouter(db))
-  app.use('/api/plan-meals', planMealsRouter(db))
-  app.use('/api/plan-meal-items', planMealItemsRouter(db))
-  app.use('/api/appointments', appointmentsRouter(db))
+  app.post('/api/sync', express.json({ limit: '4mb' }), async (req, res) => {
+    res.json(await sync(db, res.locals.ownerId, req.body))
+  })
+  app.get('/api/sync/snapshot', async (req, res) => {
+    res.json(await snapshot(db, res.locals.ownerId, req.query.after))
+  })
 
   app.use('/api', () => {
     throw new ApiError('not_found', 'İstenen API adresi bulunamadı.')

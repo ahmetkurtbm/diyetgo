@@ -1,36 +1,40 @@
 /**
- * Web'deki repository sözleşmesini API implementasyonuna karşı çalıştırır: web API repository'si →
- * gerçek HTTP → Express → PostgreSQL (test veritabanı). Demo implementasyonu aynı senaryoları
- * web paketinde çalıştırır.
+ * Web'deki repository sözleşmesini hesaplı sürüme karşı çalıştırır: cihazdaki depo → gerçek HTTP →
+ * Express → PostgreSQL. Her senaryodan sonra değişiklikler gönderilir ve sıfırdan açılan ikinci
+ * cihazın aynı kayıtları gördüğü denetlenir. Demo modu aynı senaryoları web paketinde çalıştırır.
  */
-import type { AddressInfo } from 'node:net'
-import { afterAll, beforeAll } from 'vitest'
-import { createApiRepositories } from '../../../web/src/data/api/repositories'
+import { afterAll, afterEach, expect } from 'vitest'
 import { describeRepositoryContract } from '../../../web/src/data/repository-contract'
-import { IDENTITY_HEADER } from '../identity'
 import { db, resetDatabase } from '../test/db'
-import { app, signUp } from '../test/session'
+import { closeServer, createDevice, type Device } from '../test/device'
+import { signUp } from '../test/session'
 
-const server = app.listen(0, '127.0.0.1')
-let baseUrl = ''
+let device: Device | undefined
+let identity = ''
 
-beforeAll(async () => {
-  if (!server.listening) await new Promise((resolve) => server.once('listening', resolve))
-  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`
+afterEach(async () => {
+  if (!device) return
+  const before = await device.contents()
+  await device.sync.now()
+  expect(device.sync.status()).toEqual({ state: 'idle', pending: 0, message: null })
+  const fresh = await createDevice(identity)
+  await fresh.open()
+  const [own, other] = [await device.contents(), await fresh.contents()]
+  expect(other).toEqual(own)
+  // Tek cihazda sunucu hiçbir şeyi değiştirmez; yalnızca `updatedAt` gönderim anına uyabilir.
+  const withoutTimes = (value: unknown) => JSON.parse(JSON.stringify(value, (key, v: unknown) => (key === 'updatedAt' ? undefined : v))) as unknown
+  expect(withoutTimes(own)).toEqual(withoutTimes(before))
 })
 
 afterAll(async () => {
-  await new Promise((resolve) => server.close(resolve))
+  await closeServer()
   await db.$client.end()
 })
 
-// Her senaryo boş veritabanında, yeni açılmış bir diyetisyen hesabıyla çalışır. Canlıda gate'in
-// eklediği kimlik başlığı burada her isteğe elle eklenir.
-describeRepositoryContract('API (Express + PostgreSQL)', async () => {
+describeRepositoryContract('hesaplı sürüm (cihaz + API + PostgreSQL)', async () => {
   await resetDatabase()
-  const { identity } = await signUp()
-  return createApiRepositories({
-    baseUrl,
-    fetch: (input, init) => fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), [IDENTITY_HEADER]: identity } }),
-  })
+  identity = (await signUp()).identity
+  device = await createDevice(identity)
+  await device.open()
+  return device.repos
 })

@@ -24,14 +24,14 @@ export function Root({ source }: { source: DataSource }) {
       />
     )
   }
-  const { demo, account } = source.repositories
+  const { demo, account, sync } = source.repositories
   const app = <App repositories={source.repositories} />
   const content =
-    account === null ? (
+    account === null || sync === null ? (
       app
     ) : (
       <Suspense fallback={null}>
-        <AuthGate controls={account}>{app}</AuthGate>
+        <AuthGate controls={account} sync={sync}>{app}</AuthGate>
       </Suspense>
     )
   return (

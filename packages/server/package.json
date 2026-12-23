@@ -28,6 +28,7 @@
     "@types/supertest": "^7.2.1",
     "drizzle-kit": "^0.31.11",
     "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.9",
     "supertest": "^7.3.1",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",

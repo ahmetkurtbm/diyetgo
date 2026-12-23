@@ -7,6 +7,7 @@ import { PageTransition } from '../ui/motion'
 import { ReminderPrompt } from '../../features/reminders/ReminderControls'
 import { useAppointmentReminders } from '../../features/reminders/useAppointmentReminders'
 import { InstallPrompt } from './InstallPrompt'
+import { SyncBar, SyncIndicator } from './SyncStatus'
 import { ThemeSwitcher } from './ThemeSwitcher'
 import { downloadBackup, isBackupDue } from '../../lib/backup'
 
@@ -78,7 +79,7 @@ function NavGroups({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 /** Masaüstü üst menü: gruplar yan yana, aralarında ince ayraç; grup adı ekran okuyucu için. */
-function TopNav() {
+function TopNav({ icons }: { icons: boolean }) {
   const id = useId()
   return (
     <nav aria-label="Ana menü" className="hidden items-center lg:flex">
@@ -100,7 +101,7 @@ function TopNav() {
                     }`
                   }
                 >
-                  <Icon aria-hidden className="hidden size-4 xl:block" />
+                  {icons && <Icon aria-hidden className="hidden size-4 xl:block" />}
                   {label}
                 </NavLink>
               </li>
@@ -290,11 +291,13 @@ export function AppShell() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-surface">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Brand />
-          <TopNav />
+          {/* Hesaplı sürümde yer, eşitleme ve hesap düğmelerine kalır. */}
+          <TopNav icons={isDemo} />
           <div className="flex items-center gap-2">
             <div className="hidden lg:block">
               <ThemeSwitcher />
             </div>
+            <SyncIndicator />
             {!isDemo && (
               <div className="hidden lg:block">
                 <AccountCard compact />
@@ -319,6 +322,7 @@ export function AppShell() {
         </aside>
       )}
       {isDemo && <BackupReminder />}
+      <SyncBar />
       <InstallPrompt />
       <ReminderPrompt />
       <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} isDemo={isDemo} persistent={persistent} />

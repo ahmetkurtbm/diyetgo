@@ -1,7 +1,6 @@
 /**
  * Arayüzün veri erişim sözleşmesi. Bileşenler yalnızca bu arayüzleri kullanır; verinin
- * localStorage'da mı (demo) yoksa API üzerinden PostgreSQL'de mi (yerel) tutulduğunu bilmez.
- * Tüm metotlar asenkrondur ki iki implementasyon aynı arayüzü paylaşabilsin.
+ * yalnızca bu tarayıcıda mı (demo) yoksa sunucuyla eşitlenerek mi (API modu) tutulduğunu bilmez.
  */
 import type {
   CopyMealsInput,
@@ -35,15 +34,16 @@ import type {
   RecipeIngredientsInput,
 } from '@diyetgo/shared'
 
-export type RepositoryErrorCode = 'validation' | 'not_found' | 'conflict' | 'restricted' | 'unauthorized' | 'storage'
+export type RepositoryErrorCode = 'validation' | 'not_found' | 'conflict' | 'restricted' | 'unauthorized' | 'storage' | 'offline'
 
 /**
  * - `validation`: girdi geçersiz; `fieldErrors` alan bazında mesajları içerir.
  * - `not_found`: kayıt yok.
  * - `conflict`: iş kuralı çakışması (randevu saati, hedef dönemi, aynı gün aynı öğün); `conflictingIds` doludur.
  * - `restricted`: ilişkili kayıtlar nedeniyle işlem engellendi (ör. planı olan danışan silinemez).
- * - `unauthorized`: oturum kapalı (yalnızca API modu); kullanıcı giriş sayfasına yönlendirilir.
- * - `storage`: veri kaydedilemedi.
+ * - `unauthorized`: oturum kapalı (yalnızca API modu).
+ * - `storage`: veri cihaza kaydedilemedi.
+ * - `offline`: sunucuya ulaşılamadı (yalnızca API modu).
  */
 export class RepositoryError extends Error {
   readonly code: RepositoryErrorCode
@@ -177,15 +177,38 @@ export interface DemoControls {
   importBackup(text: string): Promise<void>
 }
 
-export type AccountInfo = { name: string; email: string; canSignOut: boolean }
+export type AccountInfo = { id: string; name: string; email: string; canSignOut: boolean }
 
 /** Yalnızca API modunda bulunur. */
 export interface AccountControls {
-  me(): Promise<AccountInfo>
+  /**
+   * Hesabı açar ve kayıtları cihazda hazırlar; ekranlar bundan sonra çizilir. Sunucuya ulaşılamazsa
+   * cihazda duran son hesap açılır.
+   */
+  open(): Promise<AccountInfo>
   /** Demo uygulamasından alınan yedeği hesaba ekler; var olan kayıtlar değişmez. */
   importBackup(text: string): Promise<{ added: number; existing: number }>
-  /** Diyetisyenin tüm kayıtlarını siler. */
+  /** Diyetisyenin tüm kayıtlarını hem sunucudan hem bu cihazdan siler. */
   remove(): Promise<void>
+  /** Hesabın bu cihazdaki kopyasını, gönderilmemiş değişiklikler dahil siler (çıkışta). */
+  forgetDevice(): Promise<void>
+  /** Başka bir sekmede çıkış yapılınca çağrılır; aboneliği kaldıran fonksiyon döner. */
+  onClosed(listener: () => void): () => void
+}
+
+/**
+ * - `idle`: her şey gönderildi. - `syncing`: gönderiliyor. - `offline`: sunucuya ulaşılamıyor.
+ * - `signed_out`: oturum kapanmış, yeniden giriş gerekir. - `error`: sunucu değişiklikleri kabul etmedi.
+ */
+export type SyncState = 'idle' | 'syncing' | 'offline' | 'signed_out' | 'error'
+export type SyncStatus = { state: SyncState; /** Sunucuya gönderilmeyi bekleyen kayıt sayısı. */ pending: number; message: string | null }
+
+/** Yalnızca API modunda bulunur: cihazdaki kopyanın sunucuyla eşitlenmesi. */
+export interface SyncControls {
+  status(): SyncStatus
+  subscribe(listener: () => void): () => void
+  /** Bekleyenleri hemen gönderir ve yenileri alır; sonucu `status` gösterir. */
+  now(): Promise<void>
 }
 
 export type Repositories = {
@@ -205,6 +228,7 @@ export type Repositories = {
   recommendations: ClientRecordRepository<ClientRecommendation, ClientRecommendationInput>
   demo: DemoControls | null
   account: AccountControls | null
+  sync: SyncControls | null
   /** Veri değiştiğinde (bu sekmede veya başka sekmede) çağrılır; aboneliği kaldıran fonksiyon döner. */
   subscribe(listener: () => void): () => void
 }

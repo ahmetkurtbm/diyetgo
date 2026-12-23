@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { SignJWT } from 'jose'
 import request from 'supertest'
-import { createApp } from '../app'
+import { ACCOUNT_HEADER, createApp } from '../app'
 import { IDENTITY_HEADER, type GateUser } from '../identity'
 import { ownerIdFor } from '../services/account'
 import { db } from './db'
@@ -18,9 +18,9 @@ export function sign(user: GateUser | null, { secret = TEST_SECRET, issuer = 'ga
   return jwt.setIssuer(issuer).setAudience(audience).setIssuedAt(issuedAt).setExpirationTime(issuedAt + 60).sign(new TextEncoder().encode(secret))
 }
 
-/** Kimlikle (veya kimliksiz) istek gönderen supertest sarmalayıcısı. */
-export function client(identity?: string) {
-  const withIdentity = (test: request.Test) => (identity ? test.set(IDENTITY_HEADER, identity) : test)
+/** Kimlikle (veya kimliksiz) istek gönderen supertest sarmalayıcısı. `accountId`: ekrandaki hesap. */
+export function client(identity?: string, accountId?: string) {
+  const withIdentity = (test: request.Test) => test.set({ ...(identity && { [IDENTITY_HEADER]: identity }), ...(accountId && { [ACCOUNT_HEADER]: accountId }) })
   return {
     get: (url: string) => withIdentity(request(app).get(url)),
     post: (url: string) => withIdentity(request(app).post(url)),
@@ -33,5 +33,6 @@ export function client(identity?: string) {
 export async function signUp(name = 'Test Diyetisyen') {
   const user = { authId: randomUUID(), name, email: `${randomUUID()}@example.com` }
   const identity = await sign(user)
-  return { user, userId: await ownerIdFor(db, user), identity, http: client(identity) }
+  const userId = await ownerIdFor(db, user)
+  return { user, userId, identity, http: client(identity, userId) }
 }

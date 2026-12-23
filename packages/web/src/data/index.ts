@@ -1,19 +1,19 @@
 import { goToLogin } from './api/gate'
-import { createApiRepositories } from './api/repositories'
 import { createDemoRepositories } from './demo/repositories'
 import { clearDemoStorage, getBrowserStorage, openDemoStore, STORAGE_KEY, type OpenError } from './demo/store'
 import type { Repositories } from './repositories'
+import { createSyncedRepositories } from './sync/repositories'
 
 export type DataSource =
   | { ok: true; repositories: Repositories }
   | { ok: false; kind: 'demo_storage'; error: OpenError; resetStorage: () => void }
   | { ok: false; kind: 'unsupported_mode'; message: string }
 
-/** `VITE_DATA_MODE`'a göre veri kaynağını oluşturur: `demo` (localStorage) veya `api` (Express API). */
+/** `VITE_DATA_MODE`'a göre veri kaynağını oluşturur: `demo` (localStorage) veya `api` (cihazdaki kopya, sunucuyla eşitlenir). */
 export function createDataSource(): DataSource {
   const mode = import.meta.env.VITE_DATA_MODE ?? 'demo'
   if (mode === 'api') {
-    return { ok: true, repositories: createApiRepositories({ onUnauthorized: goToLogin }) }
+    return { ok: true, repositories: createSyncedRepositories({ onUnauthorized: goToLogin }) }
   }
   if (mode !== 'demo') {
     return { ok: false, kind: 'unsupported_mode', message: `"${mode}" veri modu desteklenmiyor. VITE_DATA_MODE=demo veya VITE_DATA_MODE=api kullanın.` }

@@ -5,10 +5,10 @@
  * - Zaman damgaları `timestamptz`, takvim günleri `date`; ikisi de sürücüden metin olarak okunur.
  * - Danışan, besin ve öğün türü ilişkili kayıt varken silinemez (`RESTRICT`).
  * - Plan → öğün → öğün içeriği zinciri `CASCADE` ile silinir.
- * - Randevu ve hedef çakışmaları uygulama seviyesinde kontrol edilir; danışan başına tek açık
- *   hedef kısmi unique index ile de korunur.
- * - Her diyetisyen yalnızca kendi kayıtlarını görür: üst düzey tablolarda `owner_id` vardır ve
- *   servisler her sorguyu buna göre süzer. Plan öğünleri ve içerikleri planın sahibine bağlıdır.
+ * - Randevu, hedef ve öğün çakışmalarını uygulama kaydederken denetler. Çevrimdışı iki cihaz yine de
+ *   çakışan kayıt oluşturabilir; bu yüzden veritabanı bunları reddetmez, `services/sync.ts` düzeltir.
+ * - Her diyetisyen yalnızca kendi kayıtlarını görür: her tabloda `owner_id` vardır, her sorgu buna göre
+ *   süzülür ve kayıtlar arası bağlar sahibi de kapsar.
  * - Giriş ve parola burada tutulmaz; onlar auth projesindedir. `users` yalnızca auth'taki hesabı
  *   buradaki kayıtlara bağlar.
  */
@@ -19,16 +19,19 @@ import {
   check,
   date,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   time,
   timestamp,
-  uniqueIndex,
+  unique,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 
 const id = () => uuid('id').primaryKey().defaultRandom()
@@ -55,6 +58,8 @@ export const users = pgTable('users', {
   authId: text('auth_id').notNull().unique(),
   name: text('name').notNull(),
   email: text('email').notNull(),
+  /** Kayıtların son sürümü; veri değiştiren her işlemde bir artar (bkz. `recordChanges`). */
+  revision: integer('revision').notNull().default(0),
   ...stamps(),
 })
 
@@ -65,6 +70,10 @@ const ownerId = () =>
     .references(() => users.id, { onDelete: 'restrict' })
 
 // ---------- Uygulama verisi ----------
+
+/** Bağ, sahibi de kapsar: bir diyetisyenin kaydı başka bir diyetisyenin kaydına bağlanamaz. */
+const ownedBy = (owner: AnyPgColumn, column: AnyPgColumn, parent: { ownerId: AnyPgColumn; id: AnyPgColumn }, onDelete: 'restrict' | 'cascade') =>
+  foreignKey({ columns: [owner, column], foreignColumns: [parent.ownerId, parent.id] }).onDelete(onDelete)
 
 export const clients = pgTable(
   'clients',
@@ -81,7 +90,7 @@ export const clients = pgTable(
     ...stamps(),
     archivedAt: archivedAt(),
   },
-  (t) => [index('clients_owner_id_idx').on(t.ownerId)],
+  (t) => [unique('clients_owner_id_id_unique').on(t.ownerId, t.id)],
 )
 
 export const measurements = pgTable(
@@ -89,9 +98,7 @@ export const measurements = pgTable(
   {
     id: id(),
     ownerId: ownerId(),
-    clientId: uuid('client_id')
-      .notNull()
-      .references(() => clients.id, { onDelete: 'restrict' }),
+    clientId: uuid('client_id').notNull(),
     measuredOn: calendarDate('measured_on').notNull(),
     weightKg: doublePrecision('weight_kg'),
     heightCm: doublePrecision('height_cm'),
@@ -103,7 +110,7 @@ export const measurements = pgTable(
     notes: text('notes'),
     ...stamps(),
   },
-  (t) => [index('measurements_client_id_idx').on(t.clientId, t.measuredOn)],
+  (t) => [index('measurements_client_id_idx').on(t.clientId, t.measuredOn), index('measurements_owner_id_id_idx').on(t.ownerId, t.id), ownedBy(t.ownerId, t.clientId, clients, 'restrict')],
 )
 
 export const foods = pgTable(
@@ -129,7 +136,7 @@ export const foods = pgTable(
     archivedAt: archivedAt(),
   },
   (t) => [
-    index('foods_owner_id_idx').on(t.ownerId),
+    unique('foods_owner_id_id_unique').on(t.ownerId, t.id),
     check('foods_nutrients_non_negative', sql`${t.energyKcal} >= 0 and ${t.proteinG} >= 0 and ${t.carbsG} >= 0 and ${t.fatG} >= 0`),
     check('foods_portion_pair', sql`(${t.portionLabel} is null) = (${t.portionAmount} is null)`),
     check('foods_recipe_yield_positive', sql`${t.recipeYieldG} is null or (${t.recipeYieldG} > 0 and ${t.baseUnit} = 'g')`),
@@ -146,7 +153,7 @@ export const mealTypes = pgTable(
     ...stamps(),
     archivedAt: archivedAt(),
   },
-  (t) => [index('meal_types_owner_id_idx').on(t.ownerId)],
+  (t) => [unique('meal_types_owner_id_id_unique').on(t.ownerId, t.id)],
 )
 
 export const mealPlans = pgTable(
@@ -154,9 +161,7 @@ export const mealPlans = pgTable(
   {
     id: id(),
     ownerId: ownerId(),
-    clientId: uuid('client_id')
-      .notNull()
-      .references(() => clients.id, { onDelete: 'restrict' }),
+    clientId: uuid('client_id').notNull(),
     title: text('title').notNull(),
     startDate: calendarDate('start_date').notNull(),
     endDate: calendarDate('end_date'),
@@ -170,6 +175,8 @@ export const mealPlans = pgTable(
   },
   (t) => [
     index('meal_plans_client_id_idx').on(t.clientId),
+    ownedBy(t.ownerId, t.clientId, clients, 'restrict'),
+    unique('meal_plans_owner_id_id_unique').on(t.ownerId, t.id),
     check('meal_plans_date_order', sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
   ],
 )
@@ -178,21 +185,21 @@ export const planMeals = pgTable(
   'plan_meals',
   {
     id: id(),
-    mealPlanId: uuid('meal_plan_id')
-      .notNull()
-      .references(() => mealPlans.id, { onDelete: 'cascade' }),
+    ownerId: ownerId(),
+    mealPlanId: uuid('meal_plan_id').notNull(),
     dayNumber: integer('day_number').notNull(),
-    mealTypeId: uuid('meal_type_id')
-      .notNull()
-      .references(() => mealTypes.id, { onDelete: 'restrict' }),
+    mealTypeId: uuid('meal_type_id').notNull(),
     time: time('time'),
     notes: text('notes'),
     ...stamps(),
   },
   (t) => [
-    // Aynı gün aynı öğün türü bir kez bulunur.
-    uniqueIndex('plan_meals_plan_day_type_unique').on(t.mealPlanId, t.dayNumber, t.mealTypeId),
+    // Aynı gün aynı öğün türü bir kez bulunur; iki cihaz aynı öğünü ayrı ayrı eklerse eşitleme birleştirir.
+    index('plan_meals_plan_day_type_idx').on(t.mealPlanId, t.dayNumber, t.mealTypeId),
     index('plan_meals_meal_type_id_idx').on(t.mealTypeId),
+    unique('plan_meals_owner_id_id_unique').on(t.ownerId, t.id),
+    ownedBy(t.ownerId, t.mealPlanId, mealPlans, 'cascade'),
+    ownedBy(t.ownerId, t.mealTypeId, mealTypes, 'restrict'),
     check('plan_meals_day_number_positive', sql`${t.dayNumber} >= 1`),
   ],
 )
@@ -201,12 +208,9 @@ export const planMealItems = pgTable(
   'plan_meal_items',
   {
     id: id(),
-    planMealId: uuid('plan_meal_id')
-      .notNull()
-      .references(() => planMeals.id, { onDelete: 'cascade' }),
-    foodId: uuid('food_id')
-      .notNull()
-      .references(() => foods.id, { onDelete: 'restrict' }),
+    ownerId: ownerId(),
+    planMealId: uuid('plan_meal_id').notNull(),
+    foodId: uuid('food_id').notNull(),
     /** Besinin temel birimi (g/ml) cinsinden. */
     quantity: doublePrecision('quantity').notNull(),
     sortOrder: integer('sort_order').notNull(),
@@ -216,6 +220,9 @@ export const planMealItems = pgTable(
   (t) => [
     index('plan_meal_items_plan_meal_id_idx').on(t.planMealId),
     index('plan_meal_items_food_id_idx').on(t.foodId),
+    index('plan_meal_items_owner_id_id_idx').on(t.ownerId, t.id),
+    ownedBy(t.ownerId, t.planMealId, planMeals, 'cascade'),
+    ownedBy(t.ownerId, t.foodId, foods, 'restrict'),
     check('plan_meal_items_quantity_positive', sql`${t.quantity} > 0`),
   ],
 )
@@ -225,9 +232,7 @@ export const appointments = pgTable(
   {
     id: id(),
     ownerId: ownerId(),
-    clientId: uuid('client_id')
-      .notNull()
-      .references(() => clients.id, { onDelete: 'restrict' }),
+    clientId: uuid('client_id').notNull(),
     startsAt: timestamptz('starts_at').notNull(),
     endsAt: timestamptz('ends_at').notNull(),
     status: appointmentStatusEnum('status').notNull().default('scheduled'),
@@ -237,6 +242,7 @@ export const appointments = pgTable(
   (t) => [
     index('appointments_owner_starts_at_idx').on(t.ownerId, t.startsAt),
     index('appointments_client_id_idx').on(t.clientId),
+    ownedBy(t.ownerId, t.clientId, clients, 'restrict'),
     check('appointments_time_order', sql`${t.endsAt} > ${t.startsAt}`),
   ],
 )
@@ -246,9 +252,7 @@ export const clientGoals = pgTable(
   {
     id: id(),
     ownerId: ownerId(),
-    clientId: uuid('client_id')
-      .notNull()
-      .references(() => clients.id, { onDelete: 'restrict' }),
+    clientId: uuid('client_id').notNull(),
     validFrom: calendarDate('valid_from').notNull(),
     validTo: calendarDate('valid_to'),
     energyKcal: doublePrecision('energy_kcal').notNull(),
@@ -262,8 +266,8 @@ export const clientGoals = pgTable(
   },
   (t) => [
     index('client_goals_client_id_idx').on(t.clientId, t.validFrom),
-    // Danışan başına en fazla bir açık uçlu hedef.
-    uniqueIndex('client_goals_one_open_per_client').on(t.clientId).where(sql`${t.validTo} is null`),
+    index('client_goals_owner_id_id_idx').on(t.ownerId, t.id),
+    ownedBy(t.ownerId, t.clientId, clients, 'restrict'),
     check('client_goals_date_order', sql`${t.validTo} is null or ${t.validTo} >= ${t.validFrom}`),
   ],
 )
@@ -274,9 +278,7 @@ export const clientGoals = pgTable(
 const clientChild = () => ({
   id: id(),
   ownerId: ownerId(),
-  clientId: uuid('client_id')
-    .notNull()
-    .references(() => clients.id, { onDelete: 'restrict' }),
+  clientId: uuid('client_id').notNull(),
 })
 
 export const clientMedications = pgTable(
@@ -293,6 +295,7 @@ export const clientMedications = pgTable(
   },
   (t) => [
     index('client_medications_client_id_idx').on(t.ownerId, t.clientId),
+    ownedBy(t.ownerId, t.clientId, clients, 'restrict'),
     check('client_medications_date_order', sql`${t.startedOn} is null or ${t.endedOn} is null or ${t.endedOn} >= ${t.startedOn}`),
   ],
 )
@@ -306,7 +309,7 @@ export const clientConditions = pgTable(
     notes: text('notes'),
     ...stamps(),
   },
-  (t) => [index('client_conditions_client_id_idx').on(t.ownerId, t.clientId)],
+  (t) => [index('client_conditions_client_id_idx').on(t.ownerId, t.clientId), ownedBy(t.ownerId, t.clientId, clients, 'restrict')],
 )
 
 export const clientRecommendations = pgTable(
@@ -317,7 +320,10 @@ export const clientRecommendations = pgTable(
     text: text('text').notNull(),
     ...stamps(),
   },
-  (t) => [index('client_recommendations_client_id_idx').on(t.ownerId, t.clientId, t.givenOn)],
+  (t) => [
+    index('client_recommendations_client_id_idx').on(t.ownerId, t.clientId, t.givenOn),
+    ownedBy(t.ownerId, t.clientId, clients, 'restrict'),
+  ],
 )
 
 // ---------- Tarif malzemeleri ----------
@@ -330,12 +336,9 @@ export const recipeIngredients = pgTable(
   'recipe_ingredients',
   {
     id: id(),
-    recipeId: uuid('recipe_id')
-      .notNull()
-      .references(() => foods.id, { onDelete: 'cascade' }),
-    foodId: uuid('food_id')
-      .notNull()
-      .references(() => foods.id, { onDelete: 'restrict' }),
+    ownerId: ownerId(),
+    recipeId: uuid('recipe_id').notNull(),
+    foodId: uuid('food_id').notNull(),
     quantity: doublePrecision('quantity').notNull(),
     sortOrder: integer('sort_order').notNull(),
     ...stamps(),
@@ -343,7 +346,42 @@ export const recipeIngredients = pgTable(
   (t) => [
     index('recipe_ingredients_recipe_id_idx').on(t.recipeId),
     index('recipe_ingredients_food_id_idx').on(t.foodId),
+    index('recipe_ingredients_owner_id_id_idx').on(t.ownerId, t.id),
+    ownedBy(t.ownerId, t.recipeId, foods, 'cascade'),
+    ownedBy(t.ownerId, t.foodId, foods, 'restrict'),
     check('recipe_ingredients_quantity_positive', sql`${t.quantity} > 0`),
     check('recipe_ingredients_not_self', sql`${t.recipeId} <> ${t.foodId}`),
+  ],
+)
+
+// ---------- Eşitleme ve geçmiş ----------
+
+/**
+ * Her kayıt değişikliği. Cihazlar son gördükleri sürümden sonrasını buradan öğrenir; `previous`
+ * değişen veya silinen kaydın eski hâlidir. Eski satırlar bir süre sonra silinir.
+ */
+export const recordChanges = pgTable(
+  'record_changes',
+  {
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    collection: text('collection').notNull(),
+    recordId: uuid('record_id').notNull(),
+    deleted: boolean('deleted').notNull(),
+    /** Yalnızca `updatedAt` ilerledi: planın veya tarifin parçaları değişti, kendisi değil. */
+    touched: boolean('touched').notNull().default(false),
+    /** Değişikliği yapan cihaz; sunucunun kendi düzeltmelerinde boştur ve çakışma sayılmaz. */
+    device: uuid('device'),
+    previous: jsonb('previous').$type<Record<string, unknown>>(),
+    /** Değişikliğin cihazda yapıldığı an. */
+    changedAt: timestamptz('changed_at').notNull(),
+    /** Sunucuya ulaştığı an. */
+    loggedAt: timestamptz('logged_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ownerId, t.collection, t.recordId, t.revision] }),
+    index('record_changes_owner_revision_idx').on(t.ownerId, t.revision),
   ],
 )
