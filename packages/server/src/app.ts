@@ -1,9 +1,13 @@
+import { idSchema } from '@diyetgo/shared'
 import { sql } from 'drizzle-orm'
 import express, { type NextFunction, type Request, type Response } from 'express'
+import { z } from 'zod'
 import type { Db } from './db/client'
-import { ApiError, errorHandler } from './errors'
+import { ApiError, errorHandler, parse } from './errors'
 import { IDENTITY_HEADER, LOCAL_USER, readIdentity } from './identity'
-import { deleteOwnerData, ownerIdFor } from './services/account'
+import { addStarterFoods, deleteOwnerData, ownerIdFor } from './services/account'
+import { eraseClient } from './services/erase'
+import { acceptTerms, acceptedTerms, recordEvent } from './services/events'
 import { importBackup } from './services/import'
 import { assertWritable, planFor } from './services/plan'
 import { snapshot, sync } from './services/sync'
@@ -11,15 +15,19 @@ import { snapshot, sync } from './services/sync'
 /** İsteğin hangi hesap için gönderildiği (`/api/me` yanıtındaki `id`). */
 export const ACCOUNT_HEADER = 'x-account-id'
 
+const termsSchema = z.object({ version: z.string().min(1).max(20).regex(/^[\w.-]+$/) })
+
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /**
  * `signingSecret` varsa istekler yalnızca gate'ten kabul edilir; köken (CSRF) denetimi ve hız sınırı
  * gate'tedir. Yoksa yerel geliştirmedir: istekler yalnızca bu makineden gelebilir ve hepsi aynı deneme
- * hesabına aittir. Canlıda anahtarın dolu olduğunu `vercel.ts` denetler. `monthlyPriceTry` verilmezse
+ * hesabına aittir. Canlıda anahtarın dolu olduğunu `vercel.ts` denetler. `plansOpen` verilmezse
  * abonelik kapalıdır: deneme süresi tutulmaz ve sınır yoktur.
  */
-export function createApp(db: Db, { signingSecret, monthlyPriceTry }: { signingSecret: string | undefined; monthlyPriceTry?: number }) {
+export function createApp(db: Db, { signingSecret, plansOpen = false }: { signingSecret: string | undefined; plansOpen?: boolean }) {
+  /** Hesap değiştirilebiliyorsa aktif danışan sınırı; abonelik kapalıysa sınır yoktur. */
+  const writableLimit = (authId: string) => (plansOpen ? assertWritable(db, authId) : Promise.resolve(null))
   const app = express()
   app.disable('x-powered-by')
   // Sağlık verisi içeren yanıtlar tarayıcıda veya aradaki önbelleklerde saklanmasın; içerik türü tahmin edilmesin.
@@ -45,9 +53,10 @@ export function createApp(db: Db, { signingSecret, monthlyPriceTry }: { signingS
   })
   app.get('/api/me', async (_req, res) => {
     const { authId, name, email } = res.locals.user
-    const plan = monthlyPriceTry === undefined ? null : await planFor(db, authId, monthlyPriceTry)
+    const plan = plansOpen ? await planFor(db, authId) : null
     // `id`, cihazdaki kopyanın kime ait olduğunu belirler. Yerelde gate olmadığı için çıkış da yoktur.
-    res.json({ id: res.locals.ownerId, name, email, canSignOut: signingSecret !== undefined, plan })
+    const termsVersion = await acceptedTerms(db, authId)
+    res.json({ id: res.locals.ownerId, name, email, canSignOut: signingSecret !== undefined, plan, termsVersion })
   })
   // Cihaz, ekrandaki kayıtların kime ait olduğunu söyler. O tarayıcıda başka biri giriş yapmışsa hiçbir
   // şey okunmaz, yazılmaz veya silinmez.
@@ -59,18 +68,35 @@ export function createApp(db: Db, { signingSecret, monthlyPriceTry }: { signingS
     await deleteOwnerData(db, res.locals.ownerId)
     res.status(204).end()
   })
+  app.post('/api/terms', express.json({ limit: '1kb' }), async (req, res) => {
+    const { version } = parse(termsSchema, req.body ?? {})
+    await acceptTerms(db, res.locals.ownerId, res.locals.user.authId, version)
+    res.status(204).end()
+  })
+  // Abonelik bitse de kişisel veri silinebilmelidir; `assertWritable` bilerek yoktur.
+  app.delete('/api/clients/:id', async (req, res) => {
+    await eraseClient(db, res.locals.ownerId, parse(idSchema.toLowerCase(), req.params.id))
+    res.status(204).end()
+  })
+  app.post('/api/foods/starter', async (_req, res) => {
+    await writableLimit(res.locals.user.authId)
+    res.json(await addStarterFoods(db, res.locals.ownerId))
+  })
   // Yedek dosyası olduğu gibi gönderilir. Vercel 4,5 MB'tan büyük isteği zaten kabul etmez.
   app.post('/api/import', express.text({ type: 'application/json', limit: '4mb' }), async (req, res) => {
-    await assertWritable(db, res.locals.user.authId, monthlyPriceTry)
-    res.json(await importBackup(db, res.locals.ownerId, typeof req.body === 'string' ? req.body : ''))
+    const clientLimit = await writableLimit(res.locals.user.authId)
+    res.json(await importBackup(db, res.locals.ownerId, typeof req.body === 'string' ? req.body : '', clientLimit))
   })
   app.post('/api/sync', express.json({ limit: '4mb' }), async (req, res) => {
     // Yalnızca yenileri alan istek süre bitse de çalışır.
-    if (req.body?.changes?.length > 0) await assertWritable(db, res.locals.user.authId, monthlyPriceTry)
-    res.json(await sync(db, res.locals.ownerId, req.body))
+    const clientLimit = req.body?.changes?.length > 0 ? await writableLimit(res.locals.user.authId) : null
+    res.json(await sync(db, res.locals.ownerId, req.body, clientLimit))
   })
   app.get('/api/sync/snapshot', async (req, res) => {
-    res.json(await snapshot(db, res.locals.ownerId, req.query.after))
+    const page = await snapshot(db, res.locals.ownerId, req.query.after)
+    // Kayıtların cihaza kopyalanması ilk sayfayla bir kez yazılır.
+    if (req.query.after === undefined) await recordEvent(db, res.locals.user.authId, 'data_copied')
+    res.json(page)
   })
 
   app.use('/api', () => {

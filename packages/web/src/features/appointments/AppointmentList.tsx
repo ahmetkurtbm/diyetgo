@@ -11,6 +11,7 @@ import { errorMessage } from '../../lib/errors'
 import { formatDateTime, formatLongDate, formatShortDate, formatTime, today } from '../../lib/format'
 import { appointmentStatusLabels, appointmentStatusTones, fullName } from '../../lib/labels'
 import { AppointmentFormDialog } from './AppointmentFormDialog'
+import { useAppointmentConflicts } from './conflicts'
 
 type Props = {
   /** Gösterilecek sırayla. */
@@ -28,6 +29,7 @@ export function AppointmentList({ appointments, clientsById }: Props) {
   const [deleting, setDeleting] = useState<Appointment | null>(null)
   const date = today()
   const now = Date.now()
+  const conflicting = new Set(useAppointmentConflicts()?.appointments.map((a) => a.id))
 
   const groups: { date: string; items: Appointment[] }[] = []
   for (const appointment of appointments) {
@@ -90,6 +92,7 @@ export function AppointmentList({ appointments, clientsById }: Props) {
                       ))}
                     {a.notes && <span className="block truncate text-xs text-slate-500">{a.notes}</span>}
                   </div>
+                  {conflicting.has(a.id) && <Badge tone="warning">Çakışıyor</Badge>}
                   {overdue ? (
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">

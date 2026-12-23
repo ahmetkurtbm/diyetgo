@@ -15,7 +15,7 @@ describe('Besin listesi', () => {
     await screen.findByRole('table', { name: 'Besin listesi' })
     // 15 örnek besin, 1 örnek tarif ve başlangıç besin listesi.
     expect(rows()).toHaveLength(16 + FOOD_CATALOG.length + EXCHANGE_GROUPS.length)
-    expect(within(table()).getAllByText('Örnek veri – doğrulanmamış')).toHaveLength(16 + FOOD_CATALOG.length + EXCHANGE_GROUPS.length)
+    expect(within(table()).getAllByText('Örnek veri – doğrulanmamış')).toHaveLength(16 + FOOD_CATALOG.length + EXCHANGE_GROUPS.length - 190)
     expect(within(table()).getAllByText('Tarif · malzemelerden hesaplanır')).toHaveLength(1)
     const milk = rowOf('Süt (yarım yağlı)')
     expect(within(milk).getByText('100 ml başına')).toBeDefined()
@@ -102,8 +102,8 @@ describe('Besin ekleme ve düzenleme', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Kaydet' }))
     expect(await screen.findByText('Besin güncellendi.')).toBeDefined()
 
-    // Planın 2. gününde 100 g yumurta var: 10 kcal/100 g artış → toplam +10 kcal.
-    expect(await planTotal()).toBeCloseTo(before + 10, 10)
+    // Planın 2. gününde 100 g yumurta var: 143 → 155 kcal/100 g.
+    expect(await planTotal()).toBeCloseTo(before + 12, 10)
   })
 })
 
@@ -162,7 +162,7 @@ describe('Tarifler', () => {
     await user.selectOptions(within(dialog).getByLabelText('2. malzeme'), 'Tam buğday ekmeği')
     await user.type(within(dialog).getAllByLabelText('Miktar (g)')[1]!, '100')
     expect(within(dialog).getByText(/Çiğ malzeme toplamı: 200 g/)).toBeDefined()
-    // Yumurta 145 + ekmek 250 = 395 kcal; 200 g pişmiş → 100 g'da 197,5 ≈ 198 kcal.
+    // Yumurta 143 + ekmek 252 = 395 kcal; 200 g pişmiş → 100 g'da 197,5 ≈ 198 kcal.
     await user.type(within(dialog).getByLabelText(/Pişmiş toplam ağırlık/), '200')
     expect(within(dialog).getByText(/^198 kcal/)).toBeDefined()
 

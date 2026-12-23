@@ -7,7 +7,7 @@ import { createLocalRepositories } from '../local/repositories'
 import { openDeviceDatabase, type DeviceDatabase } from './database'
 import { openSyncedStore, type SyncedStore } from './store'
 
-const info = { id: 'hesap', name: 'Ayşe', email: 'ayse@example.com', canSignOut: true, plan: null }
+const info = { id: 'hesap', name: 'Ayşe', email: 'ayse@example.com', canSignOut: true, plan: null, termsVersion: null }
 const person = (firstName: string): ClientInput => ({ firstName, lastName: 'D', birthDate: null, sex: null, email: null, phone: null, notes: null })
 const names = (store: SyncedStore) => store.read().clients.map((c) => c.firstName).sort()
 

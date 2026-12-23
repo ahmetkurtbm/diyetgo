@@ -85,6 +85,20 @@
       "when": 1798038342030,
       "tag": "0011_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798039110114,
+      "tag": "0012_account_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798039525550,
+      "tag": "0013_subscription_package",
+      "breakpoints": true
     }
   ]
 }

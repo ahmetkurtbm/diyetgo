@@ -1,8 +1,8 @@
 /**
- * Serbest menüyü PDF olarak indirir veya Canva'ya yapıştırmak için kopyalar. Yazılan metin
+ * Planı PDF olarak indirir veya Canva'ya yapıştırmak için kopyalar. Elle yazılan metin
  * dışa aktarılırken düzeltilir (bkz. `correctMealText`); kayıtlı veri değişmez.
  */
-import { planDocumentToHtml, planDocumentToText, type Client, type MealPlan, type MealType, type PlanMeal } from '@diyetgo/shared'
+import { planDocumentToHtml, planDocumentToText, type Client, type Food, type MealPlan, type MealType, type PlanMeal, type PlanMealItem } from '@diyetgo/shared'
 import { ClipboardCopy, FileDown } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -23,6 +23,7 @@ const MAX_SCALE = 2
 const MARGIN_PX = 56
 const NAME_KEY = 'diyetgo:dietitian-name'
 const THEME_KEY = 'diyetgo:pdf-theme'
+const MACROS_KEY = 'diyetgo:pdf-macros'
 
 function savedTheme(): PdfTheme {
   try {
@@ -40,48 +41,120 @@ function savedName(): string {
   }
 }
 
-/** Belgeyi görsele çizer, bloklara göre sayfalara böler ve her sayfaya çiçekli zemini ekleyip PDF yazar. */
+function savedMacros(): boolean {
+  try {
+    return localStorage.getItem(MACROS_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Belgeyi bloklara göre sayfalara böler, her sayfayı ayrı çizip çiçekli zemini ekler ve PDF yazar.
+ * Tüm belge tek görsele çizilmediği için uzun planlarda da ölçek düşmez.
+ */
 async function renderPdf(node: HTMLElement, theme: PdfTheme): Promise<Blob> {
   // Kütüphane yalnızca çıktı üretilirken yüklenir; ana paket büyümez.
   const { domToCanvas } = await import('modern-screenshot')
-  // Uzun belgede ölçek düşer; böylece iPhone/iPad'in canvas sınırı aşılmaz.
-  const scale = renderScale(node.offsetWidth, node.offsetHeight, MAX_SCALE)
-  const source = await domToCanvas(node, { scale, backgroundColor: null })
   const top = node.getBoundingClientRect().top
   const bottoms = [...node.querySelectorAll('[data-pdf-block]')].map((el) => el.getBoundingClientRect().bottom - top)
   const cuts = pageCuts(bottoms, node.offsetHeight, PAGE_PX.height - 2 * MARGIN_PX)
   const decoration = await loadDecoration(theme)
+
+  // Sayfa dilimi kadar yükseklikte, taşması gizli bir pencere; belgenin kopyası içinde yukarı kaydırılır.
+  const host = document.createElement('div')
+  host.setAttribute('aria-hidden', 'true')
+  host.style.cssText = 'position:fixed;left:-10000px;top:0'
+  const slice = document.createElement('div')
+  slice.style.cssText = `width:${PAGE_PX.width}px;overflow:hidden`
+  const copy = node.cloneNode(true) as HTMLElement
+  slice.append(copy)
+  host.append(slice)
+  document.body.append(host)
+
   const pages: PdfPage[] = []
-  for (const [from, to] of cuts) {
-    const page = document.createElement('canvas')
-    page.width = Math.round(PAGE_PX.width * scale)
-    page.height = Math.round(PAGE_PX.height * scale)
-    const context = page.getContext('2d')!
-    context.fillStyle = theme.bg
-    context.fillRect(0, 0, page.width, page.height)
-    context.drawImage(decoration, 0, 0, page.width, page.height)
-    context.drawImage(source, 0, from * scale, source.width, (to - from) * scale, 0, MARGIN_PX * scale, source.width, (to - from) * scale)
-    const blob = await new Promise<Blob | null>((resolve) => page.toBlob(resolve, 'image/jpeg', 0.92))
-    if (!blob) throw new Error('Sayfa görseli oluşturulamadı')
-    pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: page.width, height: page.height })
+  try {
+    for (const [from, to] of cuts) {
+      slice.style.height = `${to - from}px`
+      copy.style.marginTop = `${-from}px`
+      const scale = renderScale(PAGE_PX.width, to - from, MAX_SCALE)
+      const source = await domToCanvas(slice, { scale, backgroundColor: null })
+      const page = document.createElement('canvas')
+      page.width = Math.round(PAGE_PX.width * scale)
+      page.height = Math.round(PAGE_PX.height * scale)
+      const context = page.getContext('2d')!
+      context.fillStyle = theme.bg
+      context.fillRect(0, 0, page.width, page.height)
+      context.drawImage(decoration, 0, 0, page.width, page.height)
+      context.drawImage(source, 0, MARGIN_PX * scale)
+      const blob = await new Promise<Blob | null>((resolve) => page.toBlob(resolve, 'image/jpeg', 0.92))
+      if (!blob) throw new Error('Sayfa görseli oluşturulamadı')
+      pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: page.width, height: page.height })
+      // Canvas belleği sayfa bitince bırakılır (iPhone/iPad toplam canvas belleğini sınırlar).
+      source.width = source.height = page.width = page.height = 0
+    }
+  } finally {
+    host.remove()
   }
   return new Blob([buildPdf(pages)], { type: 'application/pdf' })
 }
 
-type Props = { open: boolean; plan: MealPlan; client: Client; meals: PlanMeal[]; mealTypes: MealType[]; onClose: () => void }
+type Props = {
+  open: boolean
+  plan: MealPlan
+  client: Client
+  meals: PlanMeal[]
+  items: PlanMealItem[]
+  /** Tarif değerleri malzemelerinden hesaplanmış besinler. */
+  foodsById: ReadonlyMap<string, Food>
+  mealTypes: MealType[]
+  onClose: () => void
+}
 
-export function PlanExportDialog({ open, plan, client, meals, mealTypes, onClose }: Props) {
+const emptyMessages: Record<MealPlan['kind'], string> = {
+  daily: 'Henüz besin eklenmiş öğün yok. Önce günlerin öğünlerini doldurun.',
+  options: 'Henüz besin eklenmiş seçenek yok. Önce öğün seçeneklerini doldurun.',
+  text: 'Henüz yazılmış öğün yok. Önce günlerin menüsünü yazıp kaydedin.',
+}
+
+function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-2 text-sm text-slate-700 pointer-coarse:min-h-11">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-brand-600" />
+      {label}
+    </label>
+  )
+}
+
+export function PlanExportDialog({ open, plan, client, meals, items, foodsById, mealTypes, onClose }: Props) {
   const toast = useToast()
   const account = useAccount()
   const captureRef = useRef<HTMLDivElement>(null)
   const [name, setName] = useState(() => account?.name ?? savedName())
   const [busy, setBusy] = useState(false)
   const [theme, setTheme] = useState(savedTheme)
+  const [macros, setMacros] = useState(savedMacros)
+  // Plan ve öğün notları diyetisyenin iç notu olabilir; her seferinde açıkça seçilir.
+  const [notes, setNotes] = useState(false)
   // Önizleme pencerenin genişliğine sığar; telefonda küçülür.
   const zoom = Math.min(0.8, (Math.min(672, window.innerWidth - 32) - 44) / PAGE_PX.width)
 
-  const doc = buildPlanDocument(plan, client, meals, mealTypes, name)
+  const doc = buildPlanDocument(plan, client, meals, mealTypes, name, { items, foodsById, macros, notes })
   const empty = doc.days.length === 0
+
+  function close() {
+    setNotes(false)
+    onClose()
+  }
+
+  function toggleMacros(checked: boolean) {
+    setMacros(checked)
+    try {
+      localStorage.setItem(MACROS_KEY, checked ? '1' : '0')
+    } catch {
+      // Kaydedilemese de seçim bu oturumda geçerlidir.
+    }
+  }
 
   function rememberName() {
     try {
@@ -125,13 +198,17 @@ export function PlanExportDialog({ open, plan, client, meals, mealTypes, onClose
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={close}
       size="lg"
       title="PDF ve Canva"
-      description="Yazdıklarınız düzeltilip öğün sırasına göre, danışan adı ve tarihle şık bir belgeye dönüşür."
+      description={
+        plan.kind === 'text'
+          ? 'Yazdıklarınız düzeltilip öğün sırasına göre, danışan adı ve tarihle şık bir belgeye dönüşür.'
+          : 'Plandaki öğünler miktarlarıyla, danışan adı ve tarihle şık bir belgeye dönüşür.'
+      }
       footer={
         <>
-          <Button onClick={onClose}>Kapat</Button>
+          <Button onClick={close}>Kapat</Button>
           <Button disabled={empty} onClick={() => void copy(true)}>
             <ClipboardCopy aria-hidden className="size-4" />
             Biçimli kopyala
@@ -166,8 +243,14 @@ export function PlanExportDialog({ open, plan, client, meals, mealTypes, onClose
             ))}
           </div>
         </fieldset>
+        {plan.kind !== 'text' && (
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            <Checkbox label="Enerji ve makroları göster" checked={macros} onChange={toggleMacros} />
+            {(plan.notes || meals.some((meal) => meal.notes)) && <Checkbox label="Notları ekle" checked={notes} onChange={setNotes} />}
+          </div>
+        )}
         {empty ? (
-          <p className="rounded-md bg-slate-50 p-4 text-sm text-slate-600">Henüz yazılmış öğün yok. Önce günlerin menüsünü yazıp kaydedin.</p>
+          <p className="rounded-md bg-slate-50 p-4 text-sm text-slate-600">{emptyMessages[plan.kind]}</p>
         ) : (
           <div className="overflow-hidden rounded-md border border-slate-200">
             <div aria-label="Belge önizlemesi" style={{ zoom }}>

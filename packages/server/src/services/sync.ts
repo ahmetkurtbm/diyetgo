@@ -8,6 +8,8 @@
  * - Bu cihazın görmediği bir değişikliği olan veya hâlâ kullanılan kayıt silinmez.
  * - Silinmiş danışan, besin veya öğün türüne bağlı yeni kayıt gelirse silinen kayıt geri getirilir.
  * - Silinmiş planın parçaları geri gelmez; yarım plan oluşmaz.
+ * - Kalıcı silinen danışan (son değişikliği silme ve eski hâli boş, bkz. `erase.ts`) geri gelmez; ona
+ *   bağlı kayıtlar da kabul edilmez ve cihazdan silinir.
  */
 import { addDays, idSchema, instantSchema, LIMITS } from '@diyetgo/shared'
 import { collectionSchemas, REFERENCES } from '@diyetgo/shared/backup'
@@ -16,7 +18,8 @@ import { z } from 'zod'
 import type { Db } from '../db/client'
 import * as t from '../db/schema'
 import { ApiError, parse, pgErrorCode } from '../errors'
-import { createWriter, keyOf, loadRows, lockAccount, NAMES, sameRecord, tableOf, toRecord, type Name, type Row, type Tx, type Writer } from './records'
+import { CLIENT_TOLERANCE, withinClientLimit } from './plan'
+import { childrenOf, createWriter, keyOf, loadRows, lockAccount, NAMES, sameRecord, tableOf, toRecord, type Name, type Row, type Tx, type Writer } from './records'
 
 /** Bir istekte gönderilebilen değişiklik sayısı; cihaz fazlasını parça parça yollar. */
 const MAX_CHANGES = 500
@@ -79,7 +82,7 @@ const automatic = () => ({ at: new Date().toISOString(), automatic: true })
 
 type Quota = { mealTypeId: string; perWeek: number }
 
-export async function sync(db: Db, ownerId: string, body: unknown): Promise<SyncResult> {
+export async function sync(db: Db, ownerId: string, body: unknown, clientLimit: number | null = null): Promise<SyncResult> {
   const request = parse(requestSchema, body)
 
   const skew = Date.now() - Date.parse(request.sentAt)
@@ -107,8 +110,10 @@ export async function sync(db: Db, ownerId: string, body: unknown): Promise<Sync
       const resend = new Set<string>()
       if (request.changes.length > 0) {
         const context: Context = { tx, ownerId, writer, device: request.device, sent, resend }
-        await applyUpserts(context, upserts)
-        await applyDeletes(context, deletes)
+        await withinClientLimit(tx, ownerId, clientLimit, CLIENT_TOLERANCE, async () => {
+          await applyUpserts(context, upserts)
+          await applyDeletes(context, deletes)
+        })
       }
       if (request.complete && request.changes.length > 0) {
         await mergeDuplicateMeals(tx, ownerId, writer)
@@ -202,7 +207,8 @@ async function applyUpserts(context: Context, upserts: Map<Name, Row[]>) {
       const outdated = !(own.touched && stored) && isOutdated(lists ? lists.get(row.recipeId as string) : others.get(key), own)
       // Parçaları değişen kaydın yalnızca zamanı ilerler; hiçbir zaman geriye gitmez.
       const next = stored ? { ...(own.touched ? stored : row), updatedAt: stored.updatedAt > row.updatedAt ? stored.updatedAt : row.updatedAt } : row
-      if (outdated || (wasDeleted && STAYS_DELETED.has(name)) || (stored && sameRecord(name, stored, next))) {
+      const erased = wasDeleted && name === 'clients' && !latest.get(key)!.previous
+      if (outdated || erased || (wasDeleted && STAYS_DELETED.has(name)) || (stored && sameRecord(name, stored, next))) {
         resend.add(key)
         continue
       }
@@ -351,12 +357,6 @@ async function applyDeletes(context: Context, deletes: Map<Name, string[]>) {
     }
     await writer.remove(name, removable, (row) => sent.get(keyOf(name, row.id))!)
   }
-}
-
-async function childrenOf(tx: Tx, ownerId: string, name: Name, field: string, parentIds: string[]): Promise<Row[]> {
-  const table = tableOf(name)
-  const column = (table as unknown as Record<string, typeof t.clients.id>)[field]!
-  return (await tx.select().from(table).where(and(eq(table.ownerId, ownerId), inArray(column, parentIds)))).map(toRecord)
 }
 
 /** Başka kayıtların kullandığı danışan, besin ve öğün türleri. */

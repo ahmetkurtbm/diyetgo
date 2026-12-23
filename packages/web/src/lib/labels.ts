@@ -1,5 +1,5 @@
 import { ageOn, isGoalActiveOn, type AppointmentStatus, type Client, type ClientGoal, type CookingMethod, type Food, type MealPlan, type Sex } from '@diyetgo/shared'
-import { today } from './format'
+import { formatNumber, today } from './format'
 
 /** Bugüne göre yaş; doğum tarihi yoksa veya gelecekteyse `—`. */
 export function ageLabel(client: Pick<Client, 'birthDate'>): string {
@@ -9,6 +9,17 @@ export function ageLabel(client: Pick<Client, 'birthDate'>): string {
 
 /** Miktarın birimi; değişimde miktar değişim sayısıdır. */
 export const baseUnitLabels: Record<Food['baseUnit'], string> = { g: 'g', ml: 'ml', exchange: 'değişim' }
+
+/** Markası varsa adın yanında gösterilir. */
+export const foodLabel = (food: Pick<Food, 'name' | 'brand'>) => (food.brand ? `${food.name} (${food.brand})` : food.name)
+
+/** Miktarın porsiyon karşılığı; porsiyonu olmayan besinde `null`. "3 yemek kaşığı" 30 g ise 40 g `≈ 4 yemek kaşığı` olur. */
+export function portionText(food: Pick<Food, 'portionAmount' | 'portionLabel'>, quantity: number): string | null {
+  if (!food.portionAmount || !food.portionLabel) return null
+  const count = quantity / food.portionAmount
+  const [, amount, unit] = /^(\d+(?:[.,]\d+)?) (.+)$/.exec(food.portionLabel) ?? []
+  return amount && unit ? `≈ ${formatNumber(Number(amount.replace(',', '.')) * count)} ${unit}` : `≈ ${formatNumber(count)} × ${food.portionLabel}`
+}
 
 /** Besin değerlerinin hangi miktar için olduğu. */
 export const perUnitLabel = (unit: Food['baseUnit']) => (unit === 'exchange' ? '1 değişim başına' : `100 ${unit} başına`)

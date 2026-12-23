@@ -1,13 +1,14 @@
 /** Demo uygulamasından alınan yedeği diyetisyenin hesabına ekler. Var olan kayıtlara dokunmaz. */
-import { istanbulDateOf, isMealTypeNameTaken } from '@diyetgo/shared'
+import { istanbulDateOf, isMealTypeNameTaken, USDA_SOURCE_PREFIX } from '@diyetgo/shared'
 import { parseBackup, REFERENCES } from '@diyetgo/shared/backup'
 import type { SeedData } from '@diyetgo/shared/seed'
-import { eq } from 'drizzle-orm'
-import { createHash } from 'node:crypto'
+import { and, eq, isNull, like, or } from 'drizzle-orm'
 import type { Db } from '../db/client'
 import * as t from '../db/schema'
 import { ApiError, pgErrorCode } from '../errors'
-import { createWriter, lockAccount, NAMES, type Name, type Row, type Tx } from './records'
+import { authIdOf, recordEvent } from './events'
+import { withinClientLimit } from './plan'
+import { createWriter, loadRows, lockAccount, NAMES, ownId, type Name, type Row, type Tx } from './records'
 
 /** Parçası olduğu kayıt hesapta zaten varsa eklenmeyen kayıtlar: o plan veya tarif sonradan değişmiş olabilir. */
 const PART_OF: Partial<Record<Name, { field: string; parent: Name }>> = {
@@ -16,21 +17,15 @@ const PART_OF: Partial<Record<Name, { field: string; parent: Name }>> = {
   planMealItems: { field: 'planMealId', parent: 'planMeals' },
 }
 
-/**
- * Örnek kayıtların kimliği her demoda aynıdır; olduğu gibi yazılsa iki diyetisyenin kayıtları çakışırdı.
- * Yeni kimlik sahibe ve eski kimliğe bağlıdır: aynı yedek ikinci kez yüklenince kayıtlar çoğalmaz.
- */
-function ownId(ownerId: string, name: Name, id: string): string {
-  const hex = createHash('sha256').update(`${ownerId}:${name}:${id.toLowerCase()}`).digest('hex')
-  const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16)
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
-
-export async function importBackup(db: Db, ownerId: string, text: string): Promise<{ added: number; existing: number }> {
+export async function importBackup(db: Db, ownerId: string, text: string, clientLimit: number | null = null): Promise<{ added: number; existing: number }> {
   const backup = parseBackup(text, istanbulDateOf(new Date()))
   if (!backup.ok) throw new ApiError('validation', backup.message)
   try {
-    return await db.transaction((tx) => addRecords(tx, ownerId, backup.envelope.data, ownId))
+    return await db.transaction(async (tx) => {
+      const result = await withinClientLimit(tx, ownerId, clientLimit, 0, () => addRecords(tx, ownerId, backup.envelope.data, ownId))
+      await recordEvent(tx, await authIdOf(tx, ownerId), 'data_imported')
+      return result
+    })
   } catch (error) {
     // Şemanın yakalamadığı ama veritabanının kabul etmediği değer (22: veri, 23: bütünlük kuralı).
     if (/^2[23]/.test(pgErrorCode(error) ?? '')) {
@@ -40,7 +35,18 @@ export async function importBackup(db: Db, ownerId: string, text: string): Promi
   }
 }
 
-/** Hesapta bulunmayan kayıtları ekler. `idFor`, dosyadaki kimliğin hesaptaki karşılığını verir. */
+/** Aynı hazır besin mi: ad, marka, birim ve besin değerleri. */
+const foodKey = (food: { name: string; brand: string | null; baseUnit: string; energyKcal: number; proteinG: number; carbsG: number; fatG: number }) =>
+  JSON.stringify([food.name, food.brand, food.baseUnit, food.energyKcal, food.proteinG, food.carbsG, food.fatG])
+
+/** Hazır listeden gelen (tarif olmayan) besin: örnek değer veya USDA kaynaklı. */
+const isListFood = (food: { isSample: boolean; source: string | null; recipeYieldG: number | null }) =>
+  food.recipeYieldG === null && (food.isSample || food.source?.startsWith(USDA_SOURCE_PREFIX) === true)
+
+/**
+ * Hesapta bulunmayan kayıtları ekler. Dosyadaki kimlik hesapta zaten varsa korunur (hesaptan alınan
+ * yedek); yoksa `idFor` hesaptaki karşılığını verir.
+ */
 export async function addRecords(tx: Tx, ownerId: string, data: SeedData, idFor: (ownerId: string, name: Name, id: string) => string) {
   const writer = createWriter(tx, ownerId, await lockAccount(tx, ownerId))
   const mealTypes = await tx.select({ id: t.mealTypes.id, name: t.mealTypes.name }).from(t.mealTypes).where(eq(t.mealTypes.ownerId, ownerId))
@@ -48,7 +54,21 @@ export async function addRecords(tx: Tx, ownerId: string, data: SeedData, idFor:
   const ids = new Map<string, string>()
   const newId = (name: Name, id: string) => ids.get(`${name}:${id}`)!
   for (const name of NAMES) {
-    for (const { id } of data[name]) ids.set(`${name}:${id}`, idFor(ownerId, name, id))
+    const present = await loadRows(tx, ownerId, name, data[name].map((record) => record.id))
+    for (const { id } of data[name]) ids.set(`${name}:${id}`, present.has(id.toLowerCase()) ? id.toLowerCase() : idFor(ownerId, name, id))
+  }
+  // Dosyadaki hazır besin hesapta başka kimlikle varsa o kullanılır.
+  const listed = await tx
+    .select()
+    .from(t.foods)
+    .where(and(eq(t.foods.ownerId, ownerId), or(eq(t.foods.isSample, true), like(t.foods.source, `${USDA_SOURCE_PREFIX}%`)), isNull(t.foods.recipeYieldG)))
+  const listedIds = new Map<string, string[]>()
+  for (const food of listed) listedIds.set(foodKey(food), [...(listedIds.get(foodKey(food)) ?? []), food.id])
+  for (const food of data.foods) {
+    const key = `foods:${food.id}`
+    if (!isListFood(food) || ids.get(key) === food.id.toLowerCase()) continue
+    const same = listedIds.get(foodKey(food))
+    if (same && !same.includes(ids.get(key)!)) ids.set(key, same[0]!)
   }
   // Hesapta aynı adla öğün türü varsa (ör. varsayılan "Kahvaltı") o kullanılır.
   for (const { id, name } of data.mealTypes) {

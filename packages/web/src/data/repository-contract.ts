@@ -114,6 +114,42 @@ export function describeRepositoryContract(name: string, setup: () => Promise<Re
       })
     })
 
+    describe('danışanı kalıcı silme', () => {
+      it('danışanı bütün kayıtlarıyla siler; başka danışanın kayıtları kalır', async () => {
+        const measurement = { measuredOn: '2031-05-01', weightKg: 70, heightCm: null, waistCm: null, hipCm: null, thighCm: null, bodyFatPct: null, notes: null }
+        const { client, plan, mealType } = await createPlan()
+        const food = await repos.foods.create(foodInput())
+        const meal = await repos.mealPlans.addMeal({ mealPlanId: plan.id, dayNumber: 1, mealTypeId: mealType.id, time: null, notes: null })
+        await repos.mealPlans.addItem({ planMealId: meal.id, foodId: food.id, quantity: 40, sortOrder: 0, notes: null })
+        await repos.measurements.create({ clientId: client.id, ...measurement })
+        await repos.appointments.create({ clientId: client.id, startsAt: at('09:00'), endsAt: at('09:30'), status: 'scheduled', notes: null })
+        await repos.goals.create({ clientId: client.id, validFrom: '2031-05-01', validTo: null, energyKcal: 1800, proteinG: 90, carbsG: 200, fatG: 60, method: 'manual', activityFactor: null, notes: null })
+        await repos.medications.create({ clientId: client.id, name: 'Sözleşme ilacı', dose: null, frequency: null, startedOn: null, endedOn: null, notes: null })
+        await repos.conditions.create({ clientId: client.id, name: 'Sözleşme hastalığı', diagnosedOn: null, notes: null })
+        await repos.recommendations.create({ clientId: client.id, givenOn: '2031-05-01', text: 'Sözleşme önerisi' })
+        const other = await createClient()
+        const kept = await repos.measurements.create({ clientId: other.id, ...measurement })
+
+        await repos.clients.erase(client.id)
+
+        await expectError(repos.clients.get(client.id), 'not_found')
+        await expectError(repos.mealPlans.get(plan.id), 'not_found')
+        expect(await repos.measurements.listByClient(client.id)).toEqual([])
+        expect(await repos.appointments.list({ clientId: client.id })).toEqual([])
+        expect(await repos.goals.listByClient(client.id)).toEqual([])
+        expect(await repos.medications.listByClient(client.id)).toEqual([])
+        expect(await repos.conditions.listByClient(client.id)).toEqual([])
+        expect(await repos.recommendations.listByClient(client.id)).toEqual([])
+        // Besin danışana bağlı değildir; artık kullanılmadığı için silinebilir.
+        await repos.foods.remove(food.id)
+        expect((await repos.measurements.listByClient(other.id)).map((m) => m.id)).toEqual([kept.id])
+      })
+
+      it('olmayan danışan için not_found verir', async () => {
+        await expectError(repos.clients.erase(MISSING_ID), 'not_found')
+      })
+    })
+
     describe('ölçümler', () => {
       it('en az bir değer ister; en yeni ölçümü önce listeler, günceller ve siler', async () => {
         const client = await createClient()

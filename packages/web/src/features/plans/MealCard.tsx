@@ -10,7 +10,7 @@ import { useToast } from '../../components/ui/toast-context'
 import { errorMessage, fieldErrorsOf } from '../../lib/errors'
 import { formatNumber } from '../../lib/format'
 import { numberToText, parseNumber } from '../../lib/forms'
-import { baseUnitLabels } from '../../lib/labels'
+import { baseUnitLabels, foodLabel, portionText } from '../../lib/labels'
 import { useSubmit } from '../../lib/use-submit'
 import { MealTextDialog } from './MealTextDialog'
 import { NutrientLine } from './NutrientSummary'
@@ -29,8 +29,6 @@ type Props = {
   /** Varsayılan başlık öğün türünün adıdır; seçenekli planda "Kahvaltı · 2. seçenek" gibi verilir. */
   title?: string
 }
-
-const foodLabel = (food: Food) => (food.brand ? `${food.name} (${food.brand})` : food.name)
 
 export function MealCard({ meal, mealType, items, foodsById, selectableFoods, onEdit, onDelete, onCopy, title: customTitle }: Props) {
   const [adding, setAdding] = useState(false)
@@ -146,7 +144,7 @@ function ItemRow({ item, food }: { item: PlanMealItem; food?: Food }) {
     }
   }
 
-  const portions = food?.portionAmount ? item.quantity / food.portionAmount : null
+  const portions = food ? portionText(food, item.quantity) : null
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:px-5">
       <div className="min-w-0 flex-1 basis-40">
@@ -180,11 +178,7 @@ function ItemRow({ item, food }: { item: PlanMealItem; food?: Food }) {
         {error ? (
           <span className="block text-xs text-red-600">{error}</span>
         ) : (
-          portions !== null && (
-            <span className="block text-xs text-slate-500">
-              ≈ {formatNumber(portions)} × {food?.portionLabel}
-            </span>
-          )
+          portions !== null && <span className="block text-xs text-slate-500">{portions}</span>
         )}
       </div>
       <Button variant="ghost" size="sm" aria-label={`${name} öğünden çıkar`} onClick={() => void remove()}>

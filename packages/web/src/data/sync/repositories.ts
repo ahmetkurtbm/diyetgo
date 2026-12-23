@@ -2,10 +2,11 @@
  * Hesaplı sürüm: ekranlar cihazdaki kopyayla çalışır, değişiklikler arka planda sunucuyla eşitlenir.
  * İnternet yokken de her şey kaydedilir; bağlantı gelince sırayla gönderilir.
  */
-import { PLAN_EXPIRED_MESSAGE, type Plan } from '@diyetgo/shared'
+import { clientLimitMessage, PLAN_EXPIRED_MESSAGE, planPackage, type Plan } from '@diyetgo/shared'
+import { BACKUP_VERSION } from '@diyetgo/shared/backup'
 import { planState } from '../../lib/plan'
 import { createRequest } from '../api/http'
-import { createLocalRepositories, type LocalStore } from '../local/repositories'
+import { clientRecordKeys, createLocalRepositories, type LocalStore } from '../local/repositories'
 import { RepositoryError, type AccountControls, type AccountInfo, type Repositories, type SyncControls, type SyncStatus } from '../repositories'
 import { openDeviceDatabase, type Changes, type DeviceDatabase, type Name, type Row } from './database'
 import { openSyncedStore, type Message, type SyncedStore } from './store'
@@ -89,6 +90,11 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
     write(data) {
       // Süre çevrimdışıyken de dolar; denetim yazma anındaki saate göredir.
       if (plan && planState(plan, now()).expired) throw new RepositoryError('restricted', PLAN_EXPIRED_MESSAGE)
+      const limit = (plan && planPackage(plan)?.clientLimit) ?? null
+      if (limit !== null) {
+        const active = ({ clients }: typeof data) => clients.filter((client) => !client.archivedAt).length
+        if (active(data) > limit && active(data) > active(opened().read())) throw new RepositoryError('restricted', clientLimitMessage(limit))
+      }
       return opened().write(data)
     },
     subscribe(listener) {
@@ -228,6 +234,38 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
     }
   }
 
+  /** Süren eşitleme istekten önce başlamış olabilir; bittikten sonra yenisi çalıştırılır. */
+  async function syncFresh() {
+    await running
+    await syncNow()
+  }
+
+  /** Sunucuda silinen danışanın kayıtlarını, bekleyen değişiklikleriyle birlikte cihazdan kaldırır. */
+  async function dropClient(id: string) {
+    const target = store
+    if (!target) return
+    await exclusively(async () => {
+      const keys = clientRecordKeys(target.read(), id)
+      const removed = new Set(keys.map((key) => key.join(':')))
+      const sent = target.pending().filter((entry) => removed.has(entry.key.join(':')))
+      await target.receive({ put: [], remove: keys }, sent, target.cursor()!, false)
+    })
+    setStatus({})
+  }
+
+  async function eraseClient(id: string) {
+    await syncFresh()
+    try {
+      await forAccount(() => request('DELETE', `/clients/${encodeURIComponent(id)}`))
+    } catch (error) {
+      if (isError(error, 'offline')) throw new RepositoryError('offline', 'Kalıcı silme için internet bağlantısı gerekir.')
+      throw error
+    }
+    // Sunucuda silindi: cihaz güncellenemezse de hata gösterilmez, sonraki eşitleme alır.
+    await dropClient(id).catch(() => undefined)
+    await syncFresh()
+  }
+
   // ---------- Hesap ----------
 
   async function openAccount(db: DeviceDatabase, info: AccountInfo): Promise<AccountInfo> {
@@ -244,9 +282,9 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
       for (const listener of dataListeners) listener()
     })
     closed = false
-    // Eski cihaz kayıtlarında plan alanı yoktur.
+    // Eski cihaz kayıtlarında plan ve onay alanları yoktur.
     plan = info.plan ?? null
-    return { ...info, plan }
+    return { ...info, plan, termsVersion: info.termsVersion ?? null }
   }
 
   let listening = false
@@ -306,6 +344,27 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
       return result
     },
 
+    async exportBackup() {
+      // Gönderilemese de cihazdaki kopya verilir.
+      await syncFresh()
+      return JSON.stringify({ version: BACKUP_VERSION, seededAt: now().toISOString(), data: opened().read() })
+    },
+
+    async addStarterFoods() {
+      const result = await forAccount(() => request<{ added: number; existing: number }>('POST', '/foods/starter'))
+      await syncFresh()
+      return result
+    },
+
+    async acceptTerms(version) {
+      const accountId = opened().accountId
+      await forAccount(() => request('POST', '/terms', { json: JSON.stringify({ version }) }))
+      // Cihaza yazılamasa da onay sunucudadır.
+      await openDatabase()
+        .then((db) => db.acceptTerms(accountId, version))
+        .catch(() => undefined)
+    },
+
     async remove() {
       await forAccount(() => request('DELETE', '/account'))
       await forget()
@@ -328,5 +387,6 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
     now: syncNow,
   }
 
-  return { ...createLocalRepositories(local, { now }), mode: 'api', demo: null, account, sync }
+  const repositories = createLocalRepositories(local, { now })
+  return { ...repositories, clients: { ...repositories.clients, erase: eraseClient }, mode: 'api', demo: null, account, sync }
 }

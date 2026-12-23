@@ -1,10 +1,9 @@
 import { Archive, ArchiveRestore, ArrowLeft, FileImage, Pencil, Trash2, UserX } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { useRepositories, useRepositoryQuery } from '../../data/context'
 import { RepositoryError } from '../../data/repositories'
 import { Button } from '../../components/ui/Button'
-import { ConfirmDialog } from '../../components/ui/Dialog'
 import { Badge, EmptyState, ErrorState, LoadingState } from '../../components/ui/feedback'
 import { Card, CardHeader, PageHeader } from '../../components/ui/layout'
 import { useToast } from '../../components/ui/toast-context'
@@ -17,6 +16,7 @@ import { MeasurementsCard } from '../measurements/MeasurementsCard'
 import { ClientPlansCard } from '../plans/ClientPlansCard'
 import { WeeklyReportDialog } from '../reports/WeeklyReportDialog'
 import { ClientFormDialog } from './ClientFormDialog'
+import { DeleteClientDialog } from './DeleteClientDialog'
 import { ConditionsCard, MedicationsCard, RecommendationsCard } from './health-cards'
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -32,7 +32,6 @@ export function ClientDetailPage() {
   const { clientId = '' } = useParams()
   const repositories = useRepositories()
   const toast = useToast()
-  const navigate = useNavigate()
   const query = useRepositoryQuery((r) => r.clients.get(clientId), [clientId])
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -68,10 +67,8 @@ export function ClientDetailPage() {
     try {
       await action()
       toast.success(success)
-      return true
     } catch (error) {
       toast.error(errorMessage(error))
-      return false
     }
   }
 
@@ -137,17 +134,7 @@ export function ClientDetailPage() {
 
       <ClientFormDialog open={editing} client={client} onClose={() => setEditing(false)} />
       <WeeklyReportDialog open={reporting} client={client} onClose={() => setReporting(false)} />
-      <ConfirmDialog
-        open={deleting}
-        title="Danışan silinsin mi?"
-        description="Danışan kalıcı olarak silinir. Ölçüm, plan, randevu veya hedef kaydı varsa silinemez; bunun yerine arşivleyebilirsiniz."
-        confirmLabel="Sil"
-        onCancel={() => setDeleting(false)}
-        onConfirm={async () => {
-          setDeleting(false)
-          if (await run(() => repositories.clients.remove(client.id), 'Danışan silindi.')) navigate('/clients')
-        }}
-      />
+      <DeleteClientDialog open={deleting} client={client} onClose={() => setDeleting(false)} />
     </>
   )
 }

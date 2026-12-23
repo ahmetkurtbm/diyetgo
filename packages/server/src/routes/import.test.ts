@@ -80,13 +80,14 @@ describe('yedek aktarımı', () => {
   it('bozuk yedeği reddeder ve hesapta hiçbir şey değiştirmez', async () => {
     const { http } = await signUp()
     const [ingredient] = seed.recipeIngredients
-    const [food] = seed.foods
+    // Tarif hazır listede yoktur; yeni eklendiği için malzemesi de eklenmeye çalışılır.
+    const food = seed.foods.find((f) => f.recipeYieldG !== null)!
     const bad = [
       'yedek değil',
       backup(seed, 99),
       backup({ ...seed, clients: [] }),
       // Veritabanı kuralı: tarif kendisinin malzemesi olamaz.
-      backup({ ...seed, recipeIngredients: [{ ...(ingredient ?? { id: 'a1b2c3d4-0000-4000-8000-000000000002', quantity: 1, sortOrder: 0, createdAt: food!.createdAt, updatedAt: food!.updatedAt }), recipeId: food!.id, foodId: food!.id }] }),
+      backup({ ...seed, recipeIngredients: [{ ...(ingredient ?? { id: 'a1b2c3d4-0000-4000-8000-000000000002', quantity: 1, sortOrder: 0, createdAt: food.createdAt, updatedAt: food.updatedAt }), recipeId: food.id, foodId: food.id }] }),
     ]
     for (const text of bad) expect((await send(http, text).expect(400)).body.error.code).toBe('validation')
     expect(await recordsOf(http, 'clients')).toEqual([])

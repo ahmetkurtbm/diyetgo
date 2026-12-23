@@ -93,6 +93,27 @@ const matches = (search: string | undefined, ...fields: (string | null)[]) =>
 
 export type LocalOptions = { now?: () => Date; newId?: () => string }
 
+/** Danışanın kendisi ve ona bağlı bütün kayıtlar (planların öğünleri ve içerikleri dahil). */
+export function clientRecordKeys(data: LocalData, clientId: string): [collection: keyof LocalData, id: string][] {
+  const planIds = new Set(data.mealPlans.filter((p) => p.clientId === clientId).map((p) => p.id))
+  const mealIds = new Set(data.planMeals.filter((m) => planIds.has(m.mealPlanId)).map((m) => m.id))
+  const keys: [keyof LocalData, string][] = []
+  const add = <K extends keyof LocalData>(collection: K, belongs: (record: LocalData[K][number]) => boolean) => {
+    for (const record of data[collection] as LocalData[K][number][]) if (belongs(record)) keys.push([collection, record.id])
+  }
+  add('planMealItems', (i) => mealIds.has(i.planMealId))
+  add('planMeals', (m) => mealIds.has(m.id))
+  add('mealPlans', (p) => planIds.has(p.id))
+  add('measurements', (m) => m.clientId === clientId)
+  add('appointments', (a) => a.clientId === clientId)
+  add('clientGoals', (g) => g.clientId === clientId)
+  add('clientMedications', (m) => m.clientId === clientId)
+  add('clientConditions', (c) => c.clientId === clientId)
+  add('clientRecommendations', (r) => r.clientId === clientId)
+  add('clients', (c) => c.id === clientId)
+  return keys
+}
+
 export function createLocalRepositories(store: LocalStore, options: LocalOptions = {}): Omit<Repositories, 'mode' | 'demo' | 'account' | 'sync'> {
   const now = options.now ?? (() => new Date())
   const newId = options.newId ?? (() => crypto.randomUUID())
@@ -237,6 +258,11 @@ export function createLocalRepositories(store: LocalStore, options: LocalOptions
             throw new RepositoryError('restricted', 'Bu danışanın ölçüm, plan, randevu, hedef, ilaç, hastalık veya öneri kayıtları var. Silmek yerine arşivleyin.')
           }
           removeWhere(data.clients, (c) => c.id === id)
+        }),
+      erase: (id) =>
+        mutate((data) => {
+          find(data.clients, id, 'Danışan')
+          for (const [collection, recordId] of clientRecordKeys(data, id)) removeWhere(data[collection] as { id: string }[], (r) => r.id === recordId)
         }),
     },
 

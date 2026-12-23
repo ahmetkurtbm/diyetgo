@@ -89,10 +89,10 @@ describe('Ayarlar: planım', () => {
     ['trial', '2026-03-15T09:00:00.000Z', 'Deneme süreniz sürüyor, 5 gün kaldı. Deneme bitişi: 15 Mart 2026.'],
     ['active', '2026-04-10T09:00:00.000Z', 'Aboneliğiniz geçerli. Abonelik bitişi: 10 Nisan 2026.'],
     ['expired', '2026-03-01T09:00:00.000Z', 'Deneme süreniz veya aboneliğiniz bitti. Kayıtlarınız duruyor, yeni kayıt ekleyemez ve düzenleyemezsiniz.'],
-  ] as const)('%s durumunu, aylık ücreti ve ödemenin kapalı olduğunu gösterir', async (status, endsAt, text) => {
-    renderWithPlan({ status, endsAt, monthlyPriceTry: 500 })
+  ] as const)('%s durumunu, paketleri ve ödemenin kapalı olduğunu gösterir', async (status, endsAt, text) => {
+    renderWithPlan({ status, endsAt, package: null })
     expect(await screen.findByText(text)).toBeDefined()
-    expect(screen.getByText(/Aylık ücret: ₺500,00/)).toBeDefined()
+    for (const price of [/₺149,00/, /₺299,00/, /₺499,00/]) expect(screen.getByText(price)).toBeDefined()
     expect(screen.getByText(/Ödeme henüz açılmadı/)).toBeDefined()
   })
 

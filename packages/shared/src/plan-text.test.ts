@@ -75,6 +75,39 @@ describe('planDocumentTo*', () => {
   })
 })
 
+describe('planDocumentTo*: öğün notu ve toplamlar', () => {
+  const doc: PlanDocument = {
+    title: 'Plan',
+    clientName: 'Deniz Örnek',
+    dietitianName: '',
+    periodLabel: '10 Mart 2026',
+    recommendations: [],
+    days: [
+      {
+        heading: '1. Gün',
+        totals: 'Gün toplamı: 500 kcal',
+        meals: [
+          { name: 'Kahvaltı', lines: ['Muz: 100 g'], note: ['<b>Yavaş</b>', 'yiyin'], totals: 'Toplam: 89 kcal' },
+          { name: 'Ara öğün', lines: [], note: ['Serbest'] },
+        ],
+      },
+    ],
+  }
+
+  it('düz metinde notu, öğün ve gün toplamını sırayla verir', () => {
+    expect(planDocumentToText(doc).split('\n').slice(3)).toEqual([
+      '', '1. Gün', 'Kahvaltı:', '• Muz: 100 g', 'Not: <b>Yavaş</b> yiyin', 'Toplam: 89 kcal', 'Ara öğün:', 'Not: Serbest', 'Gün toplamı: 500 kcal',
+    ])
+  })
+
+  it("HTML'de yeni alanları kaçışlı verir ve boş liste yazmaz", () => {
+    const html = planDocumentToHtml(doc)
+    expect(html).toContain('<p><i>Not: &lt;b&gt;Yavaş&lt;/b&gt; yiyin</i></p><p>Toplam: 89 kcal</p>')
+    expect(html).toContain('<h3>Ara öğün</h3><p><i>Not: Serbest</i></p><p><b>Gün toplamı: 500 kcal</b></p>')
+    expect(html).not.toContain('<ul></ul>')
+  })
+})
+
 describe('recommendationIcon', () => {
   it('öneri satırına uygun simgeyi seçer', () => {
     expect(recommendationIcon('Günde 2-2,5 litre su için')).toBe('water')

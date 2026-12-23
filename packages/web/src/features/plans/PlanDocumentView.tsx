@@ -1,5 +1,5 @@
 /**
- * Serbest menünün PDF/önizleme görünümü: A4 genişliğinde, temaya göre renkli ve çiçek süslü belge.
+ * Planın PDF/önizleme görünümü: A4 genişliğinde, temaya göre renkli ve çiçek süslü belge.
  * Boyutlar piksel olarak sabittir (A4 = 794 px genişlik) ki PDF çıktısı ekrana göre değişmesin.
  * `data-pdf-block` işaretli öğeler sayfa kesilirken bölünmez (bkz. `pageCuts`).
  */
@@ -138,6 +138,21 @@ export const PlanDocumentView = forwardRef<HTMLDivElement, Props>(function PlanD
                 </li>
               ))}
             </ul>
+            {meal.note && (
+              <p style={{ margin: '2px 0 0', paddingLeft: 10, borderLeft: `3px solid ${theme.line}`, fontSize: 13, fontStyle: 'italic' }}>
+                {meal.note.map((line, i) => (
+                  <span key={i} style={{ display: 'block' }}>
+                    {line}
+                  </span>
+                ))}
+              </p>
+            )}
+            {meal.totals && <p style={{ margin: '4px 0 0', fontSize: 12, color: theme.accent }}>{meal.totals}</p>}
+            {index === day.meals.length - 1 && day.totals && (
+              <p style={{ margin: '10px 0 0', padding: '6px 14px', background: theme.soft, border: `1px solid ${theme.line}`, borderRadius: 10, fontSize: 13, fontWeight: 700 }}>
+                {day.totals}
+              </p>
+            )}
           </div>
         )),
       )}

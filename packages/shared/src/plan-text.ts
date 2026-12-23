@@ -110,8 +110,12 @@ export type PlanDocument = {
   periodLabel: string
   /** Diyetisyenin yazdığı öneriler (günde su, haftalık öğün sıklığı vb.); belgede ayrı bir bölüm olur. */
   recommendations: string[]
-  days: { heading: string; meals: { name: string; lines: string[] }[] }[]
+  /** Gün gün menüde bir gün; seçenekli planda bir öğün türü (`meals` seçeneklerdir). */
+  days: { heading: string; meals: PlanDocumentMeal[]; totals?: string }[]
 }
+
+/** `note` öğün notudur; `totals` hazır yazılmış enerji ve makro satırıdır. */
+export type PlanDocumentMeal = { name: string; lines: string[]; note?: string[]; totals?: string }
 
 /** Canva'ya veya başka bir metin alanına yapıştırmak için düz metin. */
 export function planDocumentToText(doc: PlanDocument): string {
@@ -122,7 +126,10 @@ export function planDocumentToText(doc: PlanDocument): string {
     for (const meal of day.meals) {
       lines.push(`${meal.name}:`)
       for (const line of meal.lines) lines.push(`• ${line}`)
+      if (meal.note?.length) lines.push(`Not: ${meal.note.join(' ')}`)
+      if (meal.totals) lines.push(meal.totals)
     }
+    if (day.totals) lines.push(day.totals)
   }
   if (doc.recommendations.length > 0) {
     lines.push('', 'Öneriler')
@@ -141,8 +148,12 @@ export function planDocumentToHtml(doc: PlanDocument): string {
   for (const day of doc.days) {
     parts.push(`<h2>${escapeHtml(day.heading)}</h2>`)
     for (const meal of day.meals) {
-      parts.push(`<h3>${escapeHtml(meal.name)}</h3><ul>${meal.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`)
+      parts.push(`<h3>${escapeHtml(meal.name)}</h3>`)
+      if (meal.lines.length > 0) parts.push(`<ul>${meal.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`)
+      if (meal.note?.length) parts.push(`<p><i>Not: ${escapeHtml(meal.note.join(' '))}</i></p>`)
+      if (meal.totals) parts.push(`<p>${escapeHtml(meal.totals)}</p>`)
     }
+    if (day.totals) parts.push(`<p><b>${escapeHtml(day.totals)}</b></p>`)
   }
   if (doc.recommendations.length > 0) parts.push(`<h2>Öneriler</h2><ul>${doc.recommendations.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`)
   return parts.join('')

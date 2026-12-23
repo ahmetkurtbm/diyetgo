@@ -1,6 +1,7 @@
 /**
  * API modunda uygulamayı hesaba bağlar. Oturum yoksa ziyaretçi giriş sayfasına gider; sunucuya
- * ulaşılamıyorsa cihazdaki kopya açılır. Çıkışta cihazdaki kayıtlar silinir.
+ * ulaşılamıyorsa cihazdaki kopya açılır. Çıkışta cihazdaki kayıtlar silinir. Kullanım şartlarının
+ * güncel sürümü onaylanmamışsa uygulama yerine onay ekranı gösterilir.
  */
 import { LogOut } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
@@ -10,6 +11,8 @@ import { Button } from '../../components/ui/Button'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/feedback'
 import { signOut } from '../../data/api/gate'
 import { RepositoryError, type AccountControls, type AccountInfo, type SyncControls } from '../../data/repositories'
+import { operator, TERMS_VERSION } from '../legal/legal-content'
+import { TermsScreen } from './TermsScreen'
 
 export function AuthGate({ controls, sync, children }: { controls: AccountControls; sync: SyncControls; children: ReactNode }) {
   const [account, setAccount] = useState<AccountInfo>()
@@ -58,9 +61,16 @@ export function AuthGate({ controls, sync, children }: { controls: AccountContro
   if (error !== undefined) return <ErrorState error={error} onRetry={retry} />
   if (!account) return <LoadingState label="Kayıtlarınız hazırlanıyor…" />
   const { name, email, canSignOut, plan } = account
+  const needsTerms = operator !== null && account.termsVersion !== TERMS_VERSION
+
+  async function acceptTerms() {
+    await controls.acceptTerms(TERMS_VERSION)
+    setAccount((current) => current && { ...current, termsVersion: TERMS_VERSION })
+  }
+
   return (
     <AccountContext value={{ name, email, plan, signOut: canSignOut ? () => void requestSignOut() : null }}>
-      {children}
+      {needsTerms ? <TermsScreen onAccept={acceptTerms} onSignOut={canSignOut ? () => void requestSignOut() : null} /> : children}
       <Dialog
         open={notice === 'offline'}
         onClose={() => setNotice(null)}

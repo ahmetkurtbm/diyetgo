@@ -2,6 +2,7 @@
 import { collectionSchemas } from '@diyetgo/shared/backup'
 import type { SeedData } from '@diyetgo/shared/seed'
 import { and, eq, getTableColumns, inArray, sql } from 'drizzle-orm'
+import { createHash } from 'node:crypto'
 import type { Db } from '../db/client'
 import * as t from '../db/schema'
 import { ApiError } from '../errors'
@@ -36,6 +37,16 @@ export const keyOf = (name: string, id: string) => `${name}:${id}`
 const ROWS_PER_INSERT = 1000
 const HISTORY_DAYS = 90
 
+/**
+ * Örnek kayıtların kimliği her demoda aynıdır; olduğu gibi yazılsa iki diyetisyenin kayıtları çakışırdı.
+ * Yeni kimlik sahibe ve eski kimliğe bağlıdır: aynı yedek ikinci kez yüklenince kayıtlar çoğalmaz.
+ */
+export function ownId(ownerId: string, name: Name, id: string): string {
+  const hex = createHash('sha256').update(`${ownerId}:${name}:${id.toLowerCase()}`).digest('hex')
+  const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
 const iso = (value: string) => new Date(value).toISOString()
 
 /** Veritabanı satırını API kaydına çevirir: zamanlar ISO 8601 (`Z`), öğün saati `HH:MM`, sahip kimliği çıkarılır. */
@@ -69,6 +80,12 @@ export async function loadRows(tx: Tx, ownerId: string, name: Name, ids: string[
   const table = tableOf(name)
   const rows = await tx.select().from(table).where(and(eq(table.ownerId, ownerId), inArray(table.id, ids)))
   return new Map(rows.map((row) => [row.id, toRecord(row)]))
+}
+
+export async function childrenOf(tx: Tx, ownerId: string, name: Name, field: string, parentIds: string[]): Promise<Row[]> {
+  const table = tableOf(name)
+  const column = (table as unknown as Record<string, typeof t.clients.id>)[field]!
+  return (await tx.select().from(table).where(and(eq(table.ownerId, ownerId), inArray(column, parentIds)))).map(toRecord)
 }
 
 /** `automatic`: değişikliği kullanıcı değil sunucu yaptı. */

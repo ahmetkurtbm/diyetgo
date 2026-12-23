@@ -10,8 +10,8 @@ export type PdfPage = { jpeg: Uint8Array; width: number; height: number }
 
 /**
  * Tarayıcılar canvas alanını sınırlar (iPhone/iPad Safari yaklaşık 16,7 milyon piksel); aşılırsa çizim
- * boş veya başarısız olur. Uzun belgelerde ölçek, toplam alan güvenli sınırın altında kalacak kadar
- * düşürülür (en fazla `max`; çok uzun belgede bile okunabilir kalsın diye en az `MIN_RENDER_SCALE`).
+ * boş veya başarısız olur. Büyük çizimlerde ölçek, toplam alan güvenli sınırın altında kalacak kadar
+ * düşürülür (en fazla `max`; okunabilir kalsın diye en az `MIN_RENDER_SCALE`).
  */
 export const MAX_CANVAS_PIXELS = 12_000_000
 export const MIN_RENDER_SCALE = 0.6

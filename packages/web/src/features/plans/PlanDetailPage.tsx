@@ -146,12 +146,10 @@ export function PlanDetailPage() {
         }
         actions={
           <>
-            {plan.kind === 'text' && (
-              <Button variant="primary" onClick={() => setDialog('export')}>
-                <FileDown aria-hidden className="size-4" />
-                PDF ve Canva
-              </Button>
-            )}
+            <Button variant="primary" onClick={() => setDialog('export')}>
+              <FileDown aria-hidden className="size-4" />
+              PDF ve Canva
+            </Button>
             <Button onClick={() => setDialog('edit')}>
               <Pencil aria-hidden className="size-4" />
               Düzenle
@@ -302,7 +300,7 @@ export function PlanDetailPage() {
         </>
       )}
 
-      <PlanExportDialog open={dialog === 'export'} plan={plan} client={client} meals={meals} mealTypes={mealTypes} onClose={() => setDialog(null)} />
+      <PlanExportDialog open={dialog === 'export'} plan={plan} client={client} meals={meals} items={items} foodsById={foodsById} mealTypes={mealTypes} onClose={() => setDialog(null)} />
       <ExchangeGuide items={items} foodsById={foodsById} />
       <CopyMealsDialog plan={plan} meals={meals} mealTypes={mealTypes} dayCount={dayCount} source={copySource} onClose={() => setCopySource(null)} />
       <PlanFormDialog open={dialog === 'edit'} plan={plan} onClose={() => setDialog(null)} />

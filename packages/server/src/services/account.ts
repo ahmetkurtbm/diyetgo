@@ -1,4 +1,6 @@
 /** Diyetisyen hesabı: ilk girişte açılır, istenirse tüm kayıtlarıyla silinir. */
+import { istanbulDateOf } from '@diyetgo/shared'
+import { createStarterFoods } from '@diyetgo/shared/seed'
 import { eq, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
 import type { GateUser } from '../identity'
@@ -16,6 +18,8 @@ import {
   recipeIngredients,
   users,
 } from '../db/schema'
+import { recordEvent } from './events'
+import { createWriter, lockAccount, ownId } from './records'
 
 /** Yeni diyetisyen hesabı bu öğün türleriyle başlar. */
 export const DEFAULT_MEAL_TYPES = [
@@ -26,7 +30,21 @@ export const DEFAULT_MEAL_TYPES = [
   { name: 'Akşam', sortOrder: 50 },
 ] as const
 
-/** auth hesabının buradaki kimliği. İlk girişte hesap, varsayılan öğün türleriyle birlikte açılır. */
+/** Hazır besinler, demo yedeğindeki karşılıklarıyla aynı kimliği alır; sonradan aktarılınca çoğalmaz. */
+const starterFoods = (ownerId: string) => createStarterFoods(istanbulDateOf(new Date())).map((food) => ({ ...food, id: ownId(ownerId, 'foods', food.id) }))
+
+/** Hesapta bulunmayan hazır besinleri ekler; geçmişe işlendiği için diğer cihazlar da görür. */
+export async function addStarterFoods(db: Db, ownerId: string): Promise<{ added: number; existing: number }> {
+  return db.transaction(async (tx) => {
+    const writer = createWriter(tx, ownerId, await lockAccount(tx, ownerId))
+    const rows = starterFoods(ownerId)
+    const added = await writer.addMissing('foods', rows)
+    await writer.finish()
+    return { added: added.size, existing: rows.length - added.size }
+  })
+}
+
+/** auth hesabının buradaki kimliği. İlk girişte hesap, varsayılan öğün türleri ve hazır besinlerle açılır. */
 export async function ownerIdFor(db: Db, { authId, name, email }: GateUser): Promise<string> {
   const find = async () => (await db.select().from(users).where(eq(users.authId, authId)))[0]
   const existing = await find()
@@ -38,7 +56,10 @@ export async function ownerIdFor(db: Db, { authId, name, email }: GateUser): Pro
   }
   const created = await db.transaction(async (tx) => {
     const [row] = await tx.insert(users).values({ authId, name, email }).onConflictDoNothing().returning({ id: users.id })
-    if (row) await tx.insert(mealTypes).values(DEFAULT_MEAL_TYPES.map((type) => ({ ...type, ownerId: row.id })))
+    if (row) {
+      await tx.insert(mealTypes).values(DEFAULT_MEAL_TYPES.map((type) => ({ ...type, ownerId: row.id })))
+      await tx.insert(foods).values(starterFoods(row.id).map((food) => ({ ...food, ownerId: row.id })))
+    }
     return row
   })
   // Uygulama açılışta aynı anda birkaç istek gönderir; hesabı onlardan biri açmış olabilir.
@@ -58,7 +79,7 @@ export async function ownerIdFor(db: Db, { authId, name, email }: GateUser): Pro
  */
 export async function deleteOwnerData(db: Db, ownerId: string): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.execute(sql`select id from users where id = ${ownerId} for update`)
+    const [user] = await tx.select({ authId: users.authId }).from(users).where(eq(users.id, ownerId)).for('update')
     await tx.delete(mealPlans).where(eq(mealPlans.ownerId, ownerId))
     for (const table of [appointments, clientGoals, measurements, clientMedications, clientConditions, clientRecommendations]) {
       await tx.delete(table).where(eq(table.ownerId, ownerId))
@@ -68,5 +89,6 @@ export async function deleteOwnerData(db: Db, ownerId: string): Promise<void> {
     await tx.delete(mealTypes).where(eq(mealTypes.ownerId, ownerId))
     await tx.delete(clients).where(eq(clients.ownerId, ownerId))
     await tx.delete(users).where(eq(users.id, ownerId))
+    if (user) await recordEvent(tx, user.authId, 'data_erased')
   })
 }

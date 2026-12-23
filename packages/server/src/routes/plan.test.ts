@@ -11,9 +11,8 @@ import { signUp, TEST_SECRET } from '../test/session'
 beforeEach(resetDatabase)
 afterAll(() => db.$client.end())
 
-const PRICE = 500
 const DAY_MS = 86_400_000
-const priced = createApp(db, { signingSecret: TEST_SECRET, monthlyPriceTry: PRICE })
+const priced = createApp(db, { signingSecret: TEST_SECRET, plansOpen: true })
 
 /** Aboneliğin açık olduğu sunucuda yeni bir diyetisyen. */
 async function member() {
@@ -25,7 +24,7 @@ async function member() {
     const backup = { version: 7, seededAt: '2031-05-01T09:00:00.000Z', data: createSeedData('2031-05-01') }
     return request(priced).post('/api/import').set(headers).set('Content-Type', 'application/json').send(JSON.stringify(backup))
   }
-  const plan = async () => (await get('/api/me').expect(200)).body.plan as { status: string; endsAt: string; monthlyPriceTry: number }
+  const plan = async () => (await get('/api/me').expect(200)).body.plan as { status: string; endsAt: string; package: string | null }
   const remove = () => request(priced).delete('/api/account').set(headers)
   return { ...account, get, push, restore, plan, remove }
 }
@@ -51,7 +50,7 @@ describe('abonelik', () => {
   it('ilk girişte 14 günlük deneme başlar; tekrar girişte ve veriler silinince uzamaz', async () => {
     const account = await member()
     const first = await account.plan()
-    expect(first).toMatchObject({ status: 'trial', monthlyPriceTry: PRICE })
+    expect(first).toMatchObject({ status: 'trial', package: null })
     expect(Math.abs(Date.parse(first.endsAt) - Date.now() - 14 * DAY_MS)).toBeLessThan(60_000)
     expect(await account.plan()).toEqual(first)
 
@@ -99,5 +98,32 @@ describe('abonelik', () => {
     await ended.push([change()]).expect(409)
     await running.push([change()]).expect(200)
     expect((await running.plan()).status).toBe('trial')
+  })
+
+  it('paketin aktif danışan sınırı yeni danışanı durdurur; arşivlemek yer açar', async () => {
+    const account = await member()
+    await account.plan()
+    await db.$client.query("update subscriptions set paid_until = now() + interval '30 days', package = 'baslangic' where auth_id = $1", [account.user.authId])
+    expect(await account.plan()).toMatchObject({ status: 'active', package: 'baslangic' })
+    // Çevrimdışı cihazlar için 3 danışanlık pay vardır.
+    const clients = Array.from({ length: 18 }, change)
+    await account.push(clients).expect(200)
+    const refused = await account.push([change()]).expect(409)
+    expect(refused.body.error).toMatchObject({ code: 'restricted', message: expect.stringContaining('15 aktif danışan') })
+    expect((await account.restore().expect(409)).body.error.code).toBe('restricted')
+
+    const at = new Date().toISOString()
+    const edited = { ...clients[0]!, changedAt: at, base: 1, record: { ...clients[0]!.record, notes: 'Düzenlendi', updatedAt: at } }
+    await account.push([edited]).expect(200)
+    const archived = { ...clients[1]!, changedAt: at, base: 1, record: { ...clients[1]!.record, archivedAt: at, updatedAt: at } }
+    await account.push([archived, change()]).expect(200)
+  })
+
+  it('paketi yazılmamış ödeme sınırsızdır', async () => {
+    const account = await member()
+    await account.plan()
+    await db.$client.query("update subscriptions set paid_until = now() + interval '30 days' where auth_id = $1", [account.user.authId])
+    expect((await account.plan()).package).toBe('sinirsiz')
+    await account.push(Array.from({ length: 60 }, change)).expect(200)
   })
 })

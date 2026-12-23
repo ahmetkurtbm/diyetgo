@@ -71,8 +71,29 @@ export const subscriptions = pgTable('subscriptions', {
   authId: text('auth_id').primaryKey(),
   trialEndsAt: timestamptz('trial_ends_at').notNull(),
   paidUntil: timestamptz('paid_until'),
+  /** Ödenen paket (`PLAN_PACKAGES` kimliği). */
+  package: text('package'),
   ...stamps(),
 })
+
+/**
+ * Onay ve erişim kaydı. `users`'a bilerek bağlı değildir: hesap verisi silinse de onay ve silme kaydı
+ * kalır. Danışan adı, kimliği veya sağlık verisi yazılmaz.
+ */
+export const accountEvents = pgTable(
+  'account_events',
+  {
+    id: id(),
+    authId: text('auth_id').notNull(),
+    event: text('event').$type<'terms_accepted' | 'data_copied' | 'data_imported' | 'client_erased' | 'data_erased'>().notNull(),
+    detail: text('detail'),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('account_events_auth_id_created_at_idx').on(t.authId, t.createdAt),
+    check('account_events_event', sql`${t.event} in ('terms_accepted', 'data_copied', 'data_imported', 'client_erased', 'data_erased')`),
+  ],
+)
 
 /** Kaydın sahibi olan diyetisyen. Hesap, kayıtları varken silinemez. */
 const ownerId = () =>

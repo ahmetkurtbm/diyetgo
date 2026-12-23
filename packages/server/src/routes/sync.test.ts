@@ -1,6 +1,6 @@
 /** Eşitleme: çevrimdışı çalışma, iki cihazın çakışan değişiklikleri ve hesapların ayrılığı. */
 import type { ClientInput, FoodInput } from '@diyetgo/shared'
-import { createSeedData } from '@diyetgo/shared/seed'
+import { createSeedData, createStarterFoods } from '@diyetgo/shared/seed'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { db, resetDatabase } from '../test/db'
@@ -249,7 +249,8 @@ describe('iki cihazda çakışma', () => {
     const meal = await b.repos.mealPlans.addMeal({ mealPlanId: p.id, dayNumber: 1, mealTypeId: type!.id, time: null, notes: null })
     await b.repos.mealPlans.addItem({ planMealId: meal.id, foodId: recipe.id, quantity: 100, sortOrder: 0, notes: null })
     await settle(a, b)
-    expect((await a.repos.foods.list()).map((f) => f.name).sort()).toEqual(['Krep', 'Un'])
+    // Testin eklediği besinlerin kaynağı boştur; hazır listedekilerin hepsinde vardır.
+    expect((await a.repos.foods.list()).filter((f) => f.source === null).map((f) => f.name).sort()).toEqual(['Krep', 'Un'])
     expect(await a.repos.foods.listIngredients()).toHaveLength(1)
   })
 
@@ -534,7 +535,10 @@ describe('hesaplar', () => {
     const { a, b, settle } = await twoDevices()
     const seed = createSeedData('2031-05-01')
     const result = await a.repos.account!.importBackup(JSON.stringify({ version: 7, seededAt: '2031-05-01T09:00:00.000Z', data: seed }))
-    expect(result.added).toBeGreaterThan(300)
+    // Hazır besinler ve aynı adlı üç öğün türü (Kahvaltı, Öğle, Akşam) hesapta zaten vardır.
+    const total = Object.values(seed).reduce((sum, records) => sum + records.length, 0)
+    const existing = createStarterFoods('2031-05-01').length + 3
+    expect(result).toEqual({ added: total - existing, existing })
     await settle()
     expect(await b.repos.clients.list({ includeArchived: true })).toHaveLength(seed.clients.length)
   })

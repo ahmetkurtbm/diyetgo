@@ -1,4 +1,4 @@
-import { resolveRecipeFoods, type Food } from '@diyetgo/shared'
+import { resolveRecipeFoods, USDA_SOURCE_PREFIX, type Food } from '@diyetgo/shared'
 import { Archive, ArchiveRestore, ChefHat, Info, Pencil, Plus, Search, Trash2, UtensilsCrossed } from 'lucide-react'
 import { useState } from 'react'
 import { useRepositories, useRepositoryQuery } from '../../data/context'
@@ -44,6 +44,8 @@ export function FoodsPage() {
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
   const [editing, setEditing] = useState<{ kind: FoodKind; food?: Food } | null>(null)
   const [deleting, setDeleting] = useState<{ food: Food; plansUsing: number } | null>(null)
+  const [addingStarter, setAddingStarter] = useState(false)
+  const { account } = repositories
   const query = useRepositoryQuery(
     async (r) => {
       // Tarif değerleri, aramaya uymasa da tüm malzemeler bilinerek hesaplanır.
@@ -63,6 +65,19 @@ export function FoodsPage() {
       toast.success(success)
     } catch (error) {
       toast.error(errorMessage(error))
+    }
+  }
+
+  async function addStarterFoods() {
+    if (!account) return
+    setAddingStarter(true)
+    try {
+      const { added } = await account.addStarterFoods()
+      toast.success(added === 0 ? 'Hazır listedeki besinlerin hepsi hesabınızda zaten var.' : `${added} besin eklendi.`)
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      setAddingStarter(false)
     }
   }
 
@@ -136,9 +151,19 @@ export function FoodsPage() {
               title="Henüz besin yok"
               description="Planlarda kullanmak için ilk besini ekleyin."
               action={
-                <Button variant="primary" onClick={() => setEditing({ kind: 'food' })}>
-                  Besin ekle
-                </Button>
+                <>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {account && (
+                      <Button disabled={addingStarter} onClick={() => void addStarterFoods()}>
+                        Hazır besin listesini ekle
+                      </Button>
+                    )}
+                    <Button variant="primary" onClick={() => setEditing({ kind: 'food' })}>
+                      Besin ekle
+                    </Button>
+                  </div>
+                  {account && <p className="mt-2 text-xs text-slate-500">Temel besinlerin değerleri USDA FoodData Central kaynaklıdır; yemekler ve yerel ürünler yaklaşıktır, işaretlidir.</p>}
+                </>
               }
             />
           ))}
@@ -169,6 +194,7 @@ export function FoodsPage() {
                         {food.cookingMethod ? `${cookingMethodLabels[food.cookingMethod]} · ` : ''}
                         {perUnitLabel(food.baseUnit)}
                       </span>
+                      {food.source?.startsWith(USDA_SOURCE_PREFIX) && <span className="block text-xs text-slate-500">Kaynak: {USDA_SOURCE_PREFIX}</span>}
                       {(food.isSample || food.archivedAt || food.recipeYieldG !== null) && (
                         <span className="mt-1 flex flex-wrap gap-1">
                           {food.recipeYieldG !== null && <Badge tone="info">Tarif · malzemelerden hesaplanır</Badge>}

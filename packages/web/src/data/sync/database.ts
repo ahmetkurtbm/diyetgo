@@ -99,6 +99,12 @@ export async function openDeviceDatabase(factory: IDBFactory = indexedDB, name =
     /** Başka biri giriş yapmış: bu hesap, sunucu onaylamadan bir daha kendiliğinden açılmaz. */
     forgetLast: () => transact('readwrite', async (store) => void store('settings').delete('lastAccount')),
 
+    acceptTerms: (accountId: string, termsVersion: string) =>
+      transact('readwrite', async (store) => {
+        const account = await wait<StoredAccount | undefined>(store('accounts').get(accountId))
+        if (account) store('accounts').put({ ...account, termsVersion })
+      }),
+
     load: (accountId: string) =>
       transact('readonly', async (store) => {
         const [recordKeys, rows, markKeys, marks, account] = await Promise.all([

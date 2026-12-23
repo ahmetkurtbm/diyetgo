@@ -18,7 +18,7 @@ Diyetisyenler için danışan, ölçüm, besin, beslenme planı, randevu ve besl
 - Ölçüm geçmişi, hedefler ve randevular danışan sayfasında tek yerde; çakışan randevu engellenir.
 - Danışana gönderilecek haftalık rapor görseli tek tıkla üretilir.
 
-**Durum.** Arayüz tarayıcıda çalışan demo olarak yayında. Çok kullanıcılı API ve PostgreSQL yerelde çalışıyor; barındırma ve KVKK süreçleri tamamlanmadan gerçek sağlık verisi kullanılmamalı.
+**Durum.** Arayüz tarayıcıda çalışan demo olarak yayında. Hesaplı sürüm (API ve PostgreSQL) deneme amacıyla yayında; barındırma ve KVKK süreçleri tamamlanmadan gerçek sağlık verisi kullanılmamalı.
 
 ### Teknik kararlar
 
@@ -52,7 +52,7 @@ Diyetisyenler için danışan, ölçüm, besin, beslenme planı, randevu ve besl
 ## Özellikler
 
 - **Genel bakış:** Aktif danışan, bugünkü ve yaklaşan randevu, aktif plan özetleri; bugünün zaman çizelgesi ve son işlemler.
-- **Danışanlar:** Ekleme, düzenleme, arama, arşivleme; ilişkili kaydı olmayan danışanı silme.
+- **Danışanlar:** Ekleme, düzenleme, arama, arşivleme; ilişkili kaydı olmayan danışanı silme; danışanı bütün kayıtları ve sunucudaki geçmişiyle kalıcı silme (ad soyad yazılarak).
 - **Ölçümler:** Boy, kilo, bel, kalça, uyluk (bacak) çevresi ve vücut yağ oranı; kilo değişim grafiği.
 - **Sağlık bilgileri ve öneriler:** Danışanın kullandığı ilaç ve takviyeler, hastalıkları ve diyetisyenin tarihli önerileri. Kayıt amaçlıdır; uygulama ilaç etkileşimi veya tedavi önerisi üretmez.
 - **Haftalık rapor:** Danışan detayından, danışana gönderilecek görsel bir özet (kilo grafiği ve değişimi, vücut ölçüleri, planın haftalık kalori ve makro ortalaması, sonraki randevu, diyetisyen notu). PNG olarak indirilir; telefonda doğrudan paylaşılabilir. Rapor kaydedilmez, her seferinde güncel veriden üretilir.
@@ -66,8 +66,12 @@ Diyetisyenler için danışan, ölçüm, besin, beslenme planı, randevu ve besl
   - **Gün ve öğün kopyalama:** Bir günün tüm öğünleri seçilen günlere, bir öğün başka günlere / öğün türlerine / seçeneklere kopyalanır. Hedefte öğün varsa besinler o öğünün sonuna eklenir.
   - **Metinden ekle:** Öğüne "8 yemek kaşığı pirinç pilavı" gibi satırlar yazılır; miktar (aralıkta ortalama), ölçü ve besin otomatik bulunur, gram karşılığı besinin porsiyonundan ya da varsayılan ev ölçülerinden (1 yemek kaşığı ≈ 15 g, 1 kase ≈ 200 g…) hesaplanır. Diyetisyen önizlemede düzeltip onaylar. Ölçüler ve yemek değerleri yaklaşıktır.
 - **Yedek (demo modu):** Ayarlar'dan tüm veriler tek bir yedek dosyası olarak indirilir ve başka tarayıcıya/cihaza geri yüklenir. Tarayıcı izinsiz dosya indiremediği için yedek kendiliğinden alınmaz; son yedeğin üzerinden bir hafta geçince uygulama hatırlatır.
+- **Hazır besin listesi (API modu):** Yeni hesap hazır besinlerle açılır. Temel besinlerin değeri [USDA FoodData Central](https://fdc.nal.usda.gov) kaynaklıdır (`shared/src/food-sources.ts`), yemekler ve yerel ürünler yaklaşıktır ve işaretlidir.
+- **Plan PDF'i:** Üç plan türü de danışana PDF olarak verilir; enerji/makro toplamları ve notlar isteğe bağlıdır.
+- **Verilerimi indir (API modu):** Tüm kayıtlar yedek dosyası olarak indirilir; aynı veya başka hesaba geri yüklenebilir.
+- **Destek ve yasal metinler:** Destek sayfası, aydınlatma metni, kullanım şartları ve danışan rıza formu örneği. `VITE_OPERATOR_*` değişkenleri doluysa yasal metinler açılır ve ilk girişte onay istenir.
 - **Verilerimi sil (API modu):** Ayarlar ekranından, e-posta adresi yazılarak; diyetisyenin tüm kayıtları kalıcı olarak silinir. Giriş hesabı auth projesindedir, burada silinmez. Demo modunda hesap yoktur.
-- **Randevular:** Oluşturma, düzenleme, iptal, silme; çakışma kontrolü ve filtreler.
+- **Randevular:** Oluşturma, düzenleme, iptal, silme; çakışma kontrolü ve filtreler. İki cihaz çevrimdışıyken aynı saate randevu yazarsa eşitlemeden sonra uyarı gösterilir.
 - **Sürüm ve güncelleme:** Ayarlar'daki "Sürüm" bölümü yüklü sürümü (derleme zamanı) gösterir, açılınca yeni sürümü kendiliğinden denetler: yeni sürüm varsa "Yeni sürüme güncelle" düğmesi, yoksa "Güncelsiniz" yazar. Alttaki "yeni sürüm hazır" önerisini kaçıran veya kapatan kullanıcı güncellemeyi buradan yapabilir. Güncelleme sayfayı yeniler; kayıtlı veriler korunur.
 - **Randevu hatırlatıcıları:** Planlanmış her randevudan 1 saat önce ve randevu saatinde sistem bildirimi, ses (Web Audio ile üretilen kısa çan sesi) ve ekranda uyarı. Ayarlar'dan açılıp kapatılır, sesi denenir. Hatırlatıcılar uygulama (veya yüklü uygulama penceresi) açıkken çalışır; uygulama tamamen kapalıyken bildirim gelmez (sunucudan gönderilen bildirim henüz yok). iPhone/iPad'de sistem bildirimi için uygulamanın ana ekrana eklenmesi gerekir (iOS 16.4+).
 - **Hedefler:** Dönemli enerji ve makro hedefleri, geçmişin korunması, isteğe bağlı Mifflin-St Jeor tahmini.
@@ -130,7 +134,8 @@ Yerel veritabanı ve backend değişkenleri kökteki `.env` dosyasında tutulur;
 | `TEST_DATABASE_URL` | Test veritabanı (`diyetgo_test`). Testler yalnızca bunu kullanır; adı `_test` ile bitmezse testler başlamadan durur. |
 | `PORT` | API portu (varsayılan `3001`). |
 | `SIGNING_SECRET` | Yerelde boş bırakılır. Canlıda bu sitenin gate projesindeki `SIGNING_SECRET` ile aynı, en az 32 karakterlik değer; API yalnızca bununla imzalanmış isteği kabul eder. Her site için ayrı anahtar kullanılır. |
-| `PLAN_PRICE_TRY` | Aylık abonelik ücreti (TL). Boşsa abonelik kapalıdır; doluysa her hesap 14 gün denemeyle başlar, süre bitince kayıtlar salt okunur olur ve silinmez. Ödeme alma henüz yoktur. |
+| `PLANS_OPEN` | `1` ise abonelik açıktır (paketler ve fiyatlar: `shared/src/plan.ts`), değilse kapalıdır. Açıkken her hesap 14 gün denemeyle başlar, süre bitince kayıtlar salt okunur olur ve silinmez. Ödeme alma henüz yoktur; ödenen dönem ve paket `subscriptions.paid_until` ve `package` alanlarına elle yazılır. |
+| `VITE_OPERATOR_NAME`, `VITE_OPERATOR_ADDRESS`, `VITE_OPERATOR_EMAIL` | Web derlemesinde okunur: hizmeti veren kişi veya şirketin herkese görünen adı, adresi ve destek e-postası. Üçü de dolu değilse yasal metinler gösterilmez ve onay istenmez. |
 
 ## Yerel veritabanı ve backend
 
@@ -157,7 +162,7 @@ Arayüzü bu API ile açmak için `packages/web/.env.local` dosyasına `VITE_DAT
   | Kaynak | Uçlar |
   |---|---|
   | Sağlık | `GET /api/health` (oturum gerektirmez) |
-  | Hesap | `GET /api/me`, `DELETE /api/account` (tüm kayıtları siler, giriş hesabı auth'ta kalır), `POST /api/import` (yedek dosyası) |
+  | Hesap | `GET /api/me`, `DELETE /api/account` (tüm kayıtları siler, giriş hesabı auth'ta kalır), `POST /api/import` (yedek dosyası), `POST /api/terms` (şart onayı), `POST /api/foods/starter` (hazır besinler), `DELETE /api/clients/:id` (kalıcı silme) |
   | Eşitleme | `POST /api/sync` (cihazdaki değişiklikleri gönderir, yenileri alır), `GET /api/sync/snapshot` (bütün kayıtlar, sayfa sayfa) |
   | İlaçlar, hastalıklar, öneriler | `GET /api/clients/:id/medications` (`conditions`, `recommendations`); `POST /api/medications`, `PUT/DELETE /api/medications/:id` (aynı biçimde `conditions`, `recommendations`) |
   | Plan öğünleri ve içerikleri | `POST /api/plan-meals`, `PUT/DELETE /api/plan-meals/:id`; `POST /api/plan-meal-items`, `PUT/DELETE /api/plan-meal-items/:id` |
@@ -173,7 +178,7 @@ Arayüzü bu API ile açmak için `packages/web/.env.local` dosyasına `VITE_DAT
 - Tarayıcı depolaması kullanılamıyorsa (ör. engellenmişse) uygulama verileri yalnızca bellekte tutar ve bunu kırmızı bir uyarıyla belirtir; değişiklikler sayfa yenilenince kaybolur.
 - Kayıtlı veri bozulmuşsa veya tanınmayan bir sürümdeyse uygulama verinin üzerine yazmaz; açılış ekranında sıfırlama seçeneği sunar.
 - **Ayarlar → Demo verilerini sıfırla** yalnızca Diyetgo'ya ait (`diyetgo:` önekli) anahtarları siler ve örnek verileri yeniden yükler. Bu işlem geri alınamaz.
-- Örnek besin değerleri **"Örnek veri – doğrulanmamış"** olarak işaretlidir; gerçek ve doğrulanmış besin değerleri olarak kullanılmamalıdır.
+- Kaynağı olmayan besin değerleri **"Örnek veri – doğrulanmamış"** olarak işaretlidir; doğrulanmış değer olarak kullanılmamalıdır. USDA kaynaklı besinlerde kaynak yazar.
 - Demo modu, veritabanındaki bütünlük kurallarını da uygular: ilişkili kaydı olan danışan, besin ve öğün türü silinemez (arşivlenebilir); arşivdeki danışana yeni plan veya randevu, arşivdeki besin yeni öğüne eklenemez.
 
 ## Mobil uygulama (PWA)
@@ -236,7 +241,7 @@ Tamamlanmayan işler:
   - İki cihaz çevrimdışıyken aynı saate randevu verebilir; ikisi de kalır.
   - Çıkış yapınca cihazdaki kopya silinir. Çıkış yapılmamış cihazda kayıtlar tarayıcıda durur.
   - Bir cihazda ilk açılış internet ister.
-- **Yayına alma ve KVKK:** Hesaplı sürüm deneme amacıyla yayında, veritabanı her gece yedekleniyor. Açık rıza ve aydınlatma metinleri ile erişim kayıtları henüz yapılmadı; bu yüzden gerçek kişisel veya sağlık verisi kullanılmamalıdır.
+- **Yayına alma ve KVKK:** Hesaplı sürüm deneme amacıyla yayında, veritabanı her gece yedekleniyor. Metinler, onay ve işlem kayıtları hazır; ancak metinler hukukçu onayından geçmedi ve barındırma yurt dışında. Bu yüzden gerçek kişisel veya sağlık verisi kullanılmamalıdır.
 - **Danışan hesapları:** Danışanın kendi verisini görmesi ve girmesi (danışan uygulaması) henüz yok; danışana şimdilik haftalık rapor görseli gönderilebilir.
 
 ## Yayın

@@ -459,3 +459,38 @@ describe('Serbest menü: öneriler ve PDF teması', () => {
     expect(within(dialog).getByRole('button', { name: 'Pembe çiçek' }).getAttribute('aria-pressed')).toBe('false')
   })
 })
+
+describe('Danışana PDF: hesaplanan planlar', () => {
+  async function openExport(user: ReturnType<typeof renderApp>['user']) {
+    await user.click(screen.getByRole('button', { name: 'PDF ve Canva' }))
+    const dialog = await screen.findByRole('dialog', { name: 'PDF ve Canva' })
+    return { dialog, preview: () => within(dialog).getByLabelText('Belge önizlemesi') }
+  }
+
+  it('gün gün menüde düğme görünür; makrolar kapalı gelir ve seçim hatırlanır', async () => {
+    localStorage.removeItem('diyetgo:pdf-macros')
+    const { user } = await openPlan()
+    const { dialog, preview } = await openExport(user)
+    expect(within(preview()).getAllByText(/: [\d.,]+ (g|ml|değişim)/).length).toBeGreaterThan(0)
+    expect(within(preview()).queryByText(/Gün toplamı/)).toBeNull()
+    const macros = within(dialog).getByRole('checkbox', { name: 'Enerji ve makroları göster' }) as HTMLInputElement
+    expect(macros.checked).toBe(false)
+    await user.click(macros)
+    expect(within(preview()).getAllByText(/^Gün toplamı: .* kcal/).length).toBeGreaterThan(0)
+    expect(localStorage.getItem('diyetgo:pdf-macros')).toBe('1')
+    localStorage.removeItem('diyetgo:pdf-macros')
+  })
+
+  it('seçenekli planda düğme görünür; plan notu yalnızca kutu işaretlenince eklenir', async () => {
+    const view = renderApp('/plans/00000005-0000-4000-8000-000000000003')
+    await screen.findByRole('heading', { name: 'Seçenekli haftalık menü (örnek)' })
+    const { plan } = await view.repositories.mealPlans.get('00000005-0000-4000-8000-000000000003')
+    const { clientId, title, startDate, endDate, kind, weeklyQuotas } = plan
+    await view.repositories.mealPlans.update(plan.id, { clientId, title, startDate, endDate, kind, weeklyQuotas, notes: 'Diyetisyenin iç notu' })
+    const { dialog, preview } = await openExport(view.user)
+    expect(within(preview()).getByText('Kahvaltı · haftada 7 kez')).toBeDefined()
+    expect(within(preview()).queryByText('Diyetisyenin iç notu')).toBeNull()
+    await view.user.click(within(dialog).getByRole('checkbox', { name: 'Notları ekle' }))
+    expect(await within(preview()).findByText('Diyetisyenin iç notu')).toBeDefined()
+  })
+})

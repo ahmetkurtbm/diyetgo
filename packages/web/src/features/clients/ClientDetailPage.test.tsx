@@ -143,3 +143,37 @@ describe('Sağlık bilgileri ve öneriler', () => {
     expect(await screen.findByText('Kayıtlı hastalık yok')).toBeDefined()
   })
 })
+
+describe('Danışanı silme', () => {
+  it('kayıtlarıyla kalıcı silme ad soyad yazılmadan yapılmaz', async () => {
+    const { user, repositories } = renderApp(`/clients/${SEED_IDS.deniz}`)
+    await user.click(await screen.findByRole('button', { name: 'Danışanı sil' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Danışan silinsin mi?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Bütün kayıtlarıyla kalıcı olarak sil' }))
+    expect(within(dialog).getByText(/geri alınamaz.*arşivleyin/)).toBeDefined()
+
+    const field = within(dialog).getByLabelText(/adını ve soyadını yazın/)
+    await user.type(field, 'Deniz')
+    await user.click(within(dialog).getByRole('button', { name: 'Kalıcı olarak sil' }))
+    expect(await within(dialog).findByText('Adı soyadı aynen yazın')).toBeDefined()
+    expect((await repositories.clients.get(SEED_IDS.deniz)).firstName).toBe('Deniz')
+
+    await user.type(field, ' örnek')
+    await user.click(within(dialog).getByRole('button', { name: 'Kalıcı olarak sil' }))
+    expect(await screen.findByText('Danışan ve bütün kayıtları silindi.')).toBeDefined()
+    await expect(repositories.clients.get(SEED_IDS.deniz)).rejects.toMatchObject({ code: 'not_found' })
+    expect(await repositories.measurements.listByClient(SEED_IDS.deniz)).toEqual([])
+    expect(await screen.findByRole('heading', { name: 'Danışanlar' })).toBeDefined()
+  })
+
+  it('kaydı olmayan danışan tek adımda silinir', async () => {
+    const { repositories, storage, unmount } = renderApp('/clients')
+    const created = await repositories.clients.create({ firstName: 'Boş', lastName: 'Kayıt', birthDate: null, sex: null, email: null, phone: null, notes: null })
+    unmount()
+    const view = renderApp(`/clients/${created.id}`, storage)
+    await view.user.click(await screen.findByRole('button', { name: 'Danışanı sil' }))
+    await view.user.click(await screen.findByRole('button', { name: 'Sil' }))
+    expect(await screen.findByText('Danışan silindi.')).toBeDefined()
+    await expect(view.repositories.clients.get(created.id)).rejects.toMatchObject({ code: 'not_found' })
+  })
+})

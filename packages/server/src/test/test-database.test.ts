@@ -31,6 +31,7 @@ describe('migrations', () => {
       sql`select table_name from information_schema.tables where table_schema = 'public' order by table_name`,
     )
     expect(tables.rows.map((r) => r.table_name)).toEqual([
+      'account_events',
       'appointments',
       'client_conditions',
       'client_goals',

@@ -2,8 +2,8 @@
  * Demo modu ve veritabanı seed'i için ortak örnek veri.
  *
  * Tüm kişiler kurgusaldır; e-postalar yalnızca örnekler için ayrılmış `example.com` alan adını kullanır,
- * telefon numarası yoktur. Besin değerleri yuvarlanmış yaklaşık değerlerdir ve doğrulanmamıştır;
- * her seed besininde `isSample: true` ve `source: SAMPLE_FOOD_SOURCE` bulunur.
+ * telefon numarası yoktur. USDA'dan alınan besinler kaynağını taşır (food-sources.ts); diğerlerinin değeri
+ * yaklaşıktır, `isSample: true` ve `source: SAMPLE_FOOD_SOURCE` ile işaretlenir.
  *
  * Kimlikler sabittir, böylece veritabanı seed'i tekrar çalıştırıldığında kayıtlar çoğalmaz.
  * Tarihler verilen güne göre hesaplanır; demo her açılışta güncel randevular gösterir.
@@ -11,6 +11,7 @@
 import { addDays, istanbulTimeToUtc } from './dates'
 import { EXCHANGE_GROUPS } from './exchanges'
 import { FOOD_CATALOG } from './food-catalog'
+import { usdaSource } from './food-sources'
 import type {
   Appointment,
   Client,
@@ -28,6 +29,8 @@ import type {
 } from './schemas'
 
 export const SAMPLE_FOOD_SOURCE = 'Örnek veri – doğrulanmamış'
+
+export const STARTER_FOOD_SOURCE = 'Başlangıç listesi – yaklaşık değer'
 
 export type SeedData = {
   clients: Client[]
@@ -117,21 +120,21 @@ export function createSeedData(today: string): SeedData {
 
   type FoodValues = [name: string, baseUnit: Food['baseUnit'], kcal: number, protein: number, carbs: number, fat: number, portion: string, amount: number]
   const foodRows: FoodValues[] = [
-    ['Yulaf ezmesi', 'g', 380, 13, 60, 7, '3 yemek kaşığı', 30],
-    ['Tam buğday ekmeği', 'g', 250, 9, 43, 3.5, '1 dilim', 30],
-    ['Yumurta', 'g', 145, 12.5, 1, 10, '1 adet', 50],
-    ['Beyaz peynir', 'g', 260, 16, 2, 21, '1 dilim', 30],
+    ['Yulaf ezmesi', 'g', 379, 13.2, 67.7, 6.5, '3 yemek kaşığı', 30],
+    ['Tam buğday ekmeği', 'g', 252, 12.4, 42.7, 3.5, '1 dilim', 30],
+    ['Yumurta', 'g', 143, 12.6, 0.7, 9.5, '1 adet', 50],
+    ['Beyaz peynir', 'g', 265, 14.2, 3.9, 21.5, '1 dilim', 30],
     ['Domates', 'g', 18, 0.9, 3.9, 0.2, '1 adet', 120],
     ['Salatalık', 'g', 15, 0.7, 3.6, 0.1, '1 adet', 150],
-    ['Elma', 'g', 52, 0.3, 14, 0.2, '1 orta boy', 150],
-    ['Muz', 'g', 89, 1.1, 23, 0.3, '1 adet', 120],
+    ['Elma', 'g', 52, 0.3, 13.8, 0.2, '1 orta boy', 150],
+    ['Muz', 'g', 89, 1.1, 22.8, 0.3, '1 adet', 120],
     ['Tavuk göğsü (pişmiş)', 'g', 165, 31, 0, 3.6, '1 porsiyon', 120],
     ['Bulgur pilavı', 'g', 150, 3.5, 28, 2.5, '1 kase', 150],
     ['Mercimek çorbası', 'ml', 60, 3.5, 9, 1.2, '1 kase', 250],
     ['Yoğurt (tam yağlı)', 'g', 61, 3.5, 4.7, 3.3, '1 kase', 200],
     ['Süt (yarım yağlı)', 'ml', 46, 3.3, 4.8, 1.5, '1 su bardağı', 200],
     ['Zeytinyağı', 'g', 884, 0, 0, 100, '1 yemek kaşığı', 10],
-    ['Ceviz', 'g', 654, 15, 14, 65, '3 adet', 12],
+    ['Ceviz', 'g', 654, 15.2, 13.7, 65.2, '3 adet', 12],
   ]
   const foods: Food[] = foodRows.map(([name, baseUnit, energyKcal, proteinG, carbsG, fatG, portionLabel, portionAmount], i) => ({
     id: seedId('food', i + 1),
@@ -144,8 +147,8 @@ export function createSeedData(today: string): SeedData {
     fatG,
     portionLabel,
     portionAmount,
-    source: SAMPLE_FOOD_SOURCE,
-    isSample: true,
+    source: usdaSource(name) ?? SAMPLE_FOOD_SOURCE,
+    isSample: usdaSource(name) === null,
     cookingMethod: null,
     recipeYieldG: null,
     archivedAt: null,
@@ -184,8 +187,8 @@ export function createSeedData(today: string): SeedData {
       fatG,
       portionLabel: portion?.[0] ?? null,
       portionAmount: portion?.[1] ?? null,
-      source: SAMPLE_FOOD_SOURCE,
-      isSample: true,
+      source: usdaSource(name) ?? SAMPLE_FOOD_SOURCE,
+      isSample: usdaSource(name) === null,
       cookingMethod,
       recipeYieldG: null,
       archivedAt: null,
@@ -367,4 +370,15 @@ export function createSeedData(today: string): SeedData {
     clientRecommendations,
     recipeIngredients,
   }
+}
+
+/**
+ * Yeni hesaba eklenen hazır besin listesi: tarif olmayan seed besinleri. USDA'dan alınan değerler
+ * kaynağıyla gelir, diğerleri yaklaşıktır ve `isSample` kalır; oluşturulma zamanı şimdiki andır.
+ */
+export function createStarterFoods(today: string): Food[] {
+  const now = new Date().toISOString()
+  return createSeedData(today)
+    .foods.filter((food) => food.recipeYieldG === null)
+    .map((food) => ({ ...food, source: food.isSample ? STARTER_FOOD_SOURCE : food.source, createdAt: now, updatedAt: now }))
 }

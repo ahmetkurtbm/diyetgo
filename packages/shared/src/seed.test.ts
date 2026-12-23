@@ -18,7 +18,7 @@ import {
 } from './schemas'
 import { EXCHANGE_GROUPS } from './exchanges'
 import { FOOD_CATALOG } from './food-catalog'
-import { createSeedData, SAMPLE_FOOD_SOURCE } from './seed'
+import { createSeedData, createStarterFoods, SAMPLE_FOOD_SOURCE, STARTER_FOOD_SOURCE } from './seed'
 
 const TODAY = '2026-03-10'
 const seed = createSeedData(TODAY)
@@ -149,10 +149,18 @@ describe('seed verisi kurgusaldır', () => {
     expect(seed.foods[15]!.name).toBe('Sütlü yulaf lapası (örnek tarif)')
   })
 
-  it('tüm seed besinleri doğrulanmamış örnek veri olarak işaretlidir', () => {
-    for (const food of seed.foods) {
-      expect(food.isSample).toBe(true)
-      expect(food.source).toBe(SAMPLE_FOOD_SOURCE)
+  it('USDA besinleri kaynağını taşır, diğerleri doğrulanmamış olarak işaretlidir', () => {
+    const sourced = seed.foods.filter((food) => !food.isSample)
+    expect(sourced).toHaveLength(190)
+    for (const food of sourced) expect(food.source).toMatch(/^USDA FoodData Central \d{6}: ./)
+    for (const food of seed.foods.filter((f) => f.isSample)) expect(food.source).toBe(SAMPLE_FOOD_SOURCE)
+    expect(seed.foods.find((food) => food.name === 'Yumurta')).toMatchObject({ energyKcal: 143, source: 'USDA FoodData Central 171287: Egg, whole, raw, fresh' })
+  })
+
+  it('hazır listede yaklaşık değerler ve kaynaklı değerler ayrı işaretlidir', () => {
+    for (const food of createStarterFoods('2026-01-15')) {
+      if (food.isSample) expect(food.source).toBe(STARTER_FOOD_SOURCE)
+      else expect(food.source).toContain('USDA FoodData Central')
     }
   })
 })

@@ -1,8 +1,10 @@
 import { CalendarDays, Download, Info, LayoutDashboard, LogOut, Menu, NotebookPen, Settings, Users, UtensilsCrossed, X } from 'lucide-react'
+import { findAppointmentConflicts, istanbulDateOf } from '@diyetgo/shared'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useRepositories, useRepositoryQuery } from '../../data/context'
 import { useAccount } from './account-context'
+import { useAppointmentConflicts } from '../../features/appointments/conflicts'
 import { PageTransition } from '../ui/motion'
 import { ReminderPrompt } from '../../features/reminders/ReminderControls'
 import { useAppointmentReminders } from '../../features/reminders/useAppointmentReminders'
@@ -11,6 +13,8 @@ import { SyncBar, SyncIndicator } from './SyncStatus'
 import { ThemeSwitcher } from './ThemeSwitcher'
 import { downloadBackup, isBackupDue } from '../../lib/backup'
 import { planState } from '../../lib/plan'
+import { formatDate, formatTime } from '../../lib/format'
+import { fullName } from '../../lib/labels'
 
 const navigation = [
   {
@@ -279,6 +283,33 @@ function BackupReminder() {
   )
 }
 
+/** Saati çakışan planlanmış randevu varsa bildirir; çakışma giderilince kendiliğinden kaybolur. */
+function ConflictNotice() {
+  const conflicts = useAppointmentConflicts()
+  const first = conflicts?.appointments[0]
+  if (!conflicts || !first) return null
+  const count = conflicts.appointments.length
+  const other = findAppointmentConflicts(first, conflicts.appointments)[0]!
+  const names = [first, other]
+    .map((a) => {
+      const client = conflicts.clientsById.get(a.clientId)
+      return client ? fullName(client) : 'Bilinmeyen danışan'
+    })
+    .join(' ve ')
+  // "24 Aralık 14:00": yakın tarih olduğu için yıl yazılmaz.
+  const when = `${formatDate(istanbulDateOf(first.startsAt)).replace(/ \d{4}$/, '')} ${formatTime(first.startsAt)}`
+  return (
+    <aside aria-label="Randevu çakışması" className="border-b border-amber-200 bg-amber-50">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm text-amber-900 sm:px-6">
+        <p role="status">{count === 2 ? `2 randevunuz aynı saatte: ${names}, ${when}.` : `${count} randevunuz çakışıyor. İlki: ${names}, ${when}.`}</p>
+        <Link to="/appointments" className="inline-flex h-9 items-center rounded-md px-3 font-medium text-amber-900 hover:bg-amber-100 pointer-coarse:h-11">
+          Randevulara git
+        </Link>
+      </div>
+    </aside>
+  )
+}
+
 /** Süre bittiyse veya bitmesine en çok 3 gün kaldıysa bildirir. */
 function PlanNotice() {
   const plan = useAccount()?.plan
@@ -345,6 +376,7 @@ export function AppShell() {
       )}
       {isDemo && <BackupReminder />}
       <SyncBar />
+      <ConflictNotice />
       <PlanNotice />
       <InstallPrompt />
       <ReminderPrompt />

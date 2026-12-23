@@ -1,6 +1,7 @@
-import { istanbulDateOf, type MealType } from '@diyetgo/shared'
+import { istanbulDateOf, PLAN_PACKAGES, type MealType } from '@diyetgo/shared'
 import { Archive, ArchiveRestore, CheckCircle2, Download, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, Utensils } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { useAccount } from '../../components/layout/account-context'
 import { useRepositories, useRepositoryQuery } from '../../data/context'
 import { Button } from '../../components/ui/Button'
@@ -13,8 +14,10 @@ import { errorMessage, fieldErrorsOf } from '../../lib/errors'
 import { clearDemoStorage } from '../../data/demo/store'
 import { applyUpdate, checkForUpdate, subscribeUpdate, updateReady, type UpdateCheck } from '../../lib/app-update'
 import { downloadBackup } from '../../lib/backup'
+import { saveBlob } from '../../lib/files'
+import { legalDocuments, operator } from '../legal/legal-content'
 import { RemindersSection } from '../reminders/ReminderControls'
-import { formatDate, formatDateTime, formatPrice } from '../../lib/format'
+import { formatDate, formatDateTime, formatPrice, today } from '../../lib/format'
 import { parseNumber } from '../../lib/forms'
 import { planState } from '../../lib/plan'
 
@@ -29,8 +32,10 @@ export function SettingsPage() {
         <RemindersSection />
         <VersionSection />
         <DemoDataSection />
+        <DownloadDataSection />
         <ImportSection />
         <DeleteDataSection />
+        <SupportSection />
       </div>
     </>
   )
@@ -52,7 +57,18 @@ function PlanSection() {
     <Card>
       <CardHeader title="Planım" description={description} />
       <div className="space-y-1 px-5 py-4 text-sm">
-        <p className="font-medium text-slate-900">Aylık ücret: {formatPrice(plan.monthlyPriceTry)}</p>
+        <ul className="divide-y divide-slate-100">
+          {PLAN_PACKAGES.map(({ id, name, clientLimit, monthlyPriceTry }) => (
+            <li key={id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2">
+              <span className="text-slate-600">
+                <span className="font-medium text-slate-900">{name}</span> · {clientLimit === null ? 'sınırsız danışan' : `${clientLimit} aktif danışana kadar`}
+                {id === plan.package && ' · şu anki paketiniz'}
+              </span>
+              <span className="font-medium text-slate-900">{formatPrice(monthlyPriceTry)} / ay</span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-slate-500">Bütün özellikler her pakette vardır. Arşivlenen danışanlar sayılmaz; deneme süresinde danışan sınırı yoktur.</p>
         <p className="text-slate-500">Ödeme henüz açılmadı. Açılınca buradan abone olabileceksiniz.</p>
       </div>
     </Card>
@@ -369,7 +385,62 @@ function DemoDataSection() {
   )
 }
 
-/** Demo uygulamasından alınan yedeği hesaba ekler (yalnızca API modu). */
+/** Hesaptaki bütün kayıtları dosya olarak indirir (yalnızca API modu). */
+function DownloadDataSection() {
+  const { account } = useRepositories()
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  if (!account) return null
+  const controls = account
+
+  async function download() {
+    setBusy(true)
+    try {
+      saveBlob(new Blob([await controls.exportBackup()], { type: 'application/json' }), `diyetgo-verilerim-${today()}.json`)
+      toast.success('Verileriniz indirildi.')
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Verilerimi indir"
+        description="Bütün kayıtlarınızı tek dosyada alın. Dosyada danışanlarınızın sağlık bilgileri bulunur; güvenli bir yerde saklayın."
+        actions={
+          <Button disabled={busy} onClick={() => void download()}>
+            <Download aria-hidden className="size-4" />
+            Verilerimi indir
+          </Button>
+        }
+      />
+    </Card>
+  )
+}
+
+/** Destek sayfası ve yasal metinlerin bağlantıları; metinler işletmeci bilgisi girilmişse vardır. */
+function SupportSection() {
+  const links = [{ to: '/destek', label: 'Destek' }, ...(operator ? legalDocuments.map((d) => ({ to: `/yasal/${d.slug}`, label: d.title })) : [])]
+  return (
+    <Card>
+      <CardHeader title="Destek ve yasal bilgiler" />
+      <ul className="space-y-2 px-5 py-4 text-sm">
+        {links.map(({ to, label }) => (
+          <li key={to}>
+            <Link to={to} className="font-medium text-brand-700 hover:underline">
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+/** Yedek dosyasındaki kayıtları hesaba ekler (yalnızca API modu). */
 function ImportSection() {
   const { account } = useRepositories()
   const toast = useToast()
@@ -396,7 +467,7 @@ function ImportSection() {
     <Card>
       <CardHeader
         title="Yedekten aktar"
-        description="Daha önce bu uygulamadan aldığınız yedek dosyasını hesabınıza ekleyin. Hesabınızdaki kayıtlar silinmez veya değişmez."
+        description="İndirdiğiniz yedek dosyasını hesabınıza ekleyin. Hesabınızdaki kayıtlar silinmez veya değişmez."
         actions={
           <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-md border border-slate-300 bg-surface px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 pointer-coarse:h-11">
             <Upload aria-hidden className="size-4" />

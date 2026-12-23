@@ -74,6 +74,11 @@ export interface ClientRepository {
   setArchived(id: string, archived: boolean): Promise<Client>
   /** Ölçüm, plan, randevu, hedef, ilaç, hastalık veya önerisi olan danışan silinemez (`restricted`). */
   remove(id: string): Promise<void>
+  /**
+   * Danışanı ve bütün kayıtlarını kalıcı olarak siler. API modunda internet gerekir (`offline`) ve
+   * abonelik bitmişken de çalışır.
+   */
+  erase(id: string): Promise<void>
 }
 
 export interface MeasurementRepository {
@@ -178,7 +183,7 @@ export interface DemoControls {
   importBackup(text: string): Promise<void>
 }
 
-export type AccountInfo = { id: string; name: string; email: string; canSignOut: boolean; /** `null`: abonelik kapalı. */ plan: Plan | null }
+export type AccountInfo = { id: string; name: string; email: string; canSignOut: boolean; /** `null`: abonelik kapalı. */ plan: Plan | null; /** Onaylanan kullanım şartlarının sürümü; onay yoksa `null`. */ termsVersion: string | null }
 
 /** Yalnızca API modunda bulunur. */
 export interface AccountControls {
@@ -189,6 +194,12 @@ export interface AccountControls {
   open(): Promise<AccountInfo>
   /** Demo uygulamasından alınan yedeği hesaba ekler; var olan kayıtlar değişmez. */
   importBackup(text: string): Promise<{ added: number; existing: number }>
+  /** Cihazdaki bütün kayıtları yedek dosyası içeriği (JSON) olarak döndürür; çevrimdışı ve abonelik bitmişken de çalışır. */
+  exportBackup(): Promise<string>
+  /** Hazır besin listesini hesaba ekler; var olan kayıtlar değişmez. */
+  addStarterFoods(): Promise<{ added: number; existing: number }>
+  /** Kullanım şartları onayını sunucuya ve bu cihaza işler. */
+  acceptTerms(version: string): Promise<void>
   /** Diyetisyenin tüm kayıtlarını hem sunucudan hem bu cihazdan siler. */
   remove(): Promise<void>
   /** Hesabın bu cihazdaki kopyasını, gönderilmemiş değişiklikler dahil siler (çıkışta). */
