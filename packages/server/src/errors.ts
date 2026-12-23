@@ -5,12 +5,13 @@
 import { DrizzleQueryError } from 'drizzle-orm'
 import type { ErrorRequestHandler } from 'express'
 
-export type ApiErrorCode = 'validation' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'restricted' | 'internal'
+export type ApiErrorCode = 'validation' | 'unauthorized' | 'forbidden' | 'client_account' | 'not_found' | 'conflict' | 'restricted' | 'internal'
 
 const STATUS: Record<ApiErrorCode, number> = {
   validation: 400,
   unauthorized: 401,
   forbidden: 403,
+  client_account: 403,
   not_found: 404,
   conflict: 409,
   restricted: 409,

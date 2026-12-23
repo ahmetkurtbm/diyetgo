@@ -30,6 +30,7 @@ import { MealFormDialog } from './MealFormDialog'
 import { NutrientSummary } from './NutrientSummary'
 import { CopyMealsDialog, type CopySource } from './CopyMealsDialog'
 import { ExchangeGuide } from './ExchangeGuide'
+import { PlanShareBar } from './PlanShareBar'
 import { PlanExportDialog } from './PlanExportDialog'
 import { TextDayEditor } from './TextDayEditor'
 import { TextRecommendationsEditor } from './TextRecommendationsEditor'
@@ -168,6 +169,7 @@ export function PlanDetailPage() {
           </>
         }
       />
+      {repositories.online && <PlanShareBar planId={plan.id} clientId={client.id} online={repositories.online} />}
 
       {plan.kind === 'options' ? (
         <OptionPlanView

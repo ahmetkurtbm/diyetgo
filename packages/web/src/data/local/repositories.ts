@@ -114,7 +114,7 @@ export function clientRecordKeys(data: LocalData, clientId: string): [collection
   return keys
 }
 
-export function createLocalRepositories(store: LocalStore, options: LocalOptions = {}): Omit<Repositories, 'mode' | 'demo' | 'account' | 'sync'> {
+export function createLocalRepositories(store: LocalStore, options: LocalOptions = {}): Omit<Repositories, 'mode' | 'mode' | 'demo' | 'account' | 'sync' | 'online'> {
   const now = options.now ?? (() => new Date())
   const newId = options.newId ?? (() => crypto.randomUUID())
 

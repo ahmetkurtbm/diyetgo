@@ -33,6 +33,7 @@ describe('migrations', () => {
     expect(tables.rows.map((r) => r.table_name)).toEqual([
       'account_events',
       'appointments',
+      'client_access',
       'client_conditions',
       'client_goals',
       'client_medications',
@@ -44,6 +45,7 @@ describe('migrations', () => {
       'measurements',
       'plan_meal_items',
       'plan_meals',
+      'plan_shares',
       'recipe_ingredients',
       'record_changes',
       'subscriptions',

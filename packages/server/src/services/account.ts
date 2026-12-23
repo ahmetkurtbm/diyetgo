@@ -18,6 +18,8 @@ import {
   recipeIngredients,
   users,
 } from '../db/schema'
+import { ApiError } from '../errors'
+import { isClientAccount } from './client-access'
 import { recordEvent } from './events'
 import { createWriter, lockAccount, ownId } from './records'
 
@@ -54,6 +56,8 @@ export async function ownerIdFor(db: Db, { authId, name, email }: GateUser): Pro
     }
     return existing.id
   }
+  // Danışan ana sayfayı açınca boş bir diyetisyen hesabı oluşmasın.
+  if (await isClientAccount(db, authId)) throw new ApiError('client_account', 'Bu hesap danışan hesabıdır.')
   const created = await db.transaction(async (tx) => {
     const [row] = await tx.insert(users).values({ authId, name, email }).onConflictDoNothing().returning({ id: users.id })
     if (row) {

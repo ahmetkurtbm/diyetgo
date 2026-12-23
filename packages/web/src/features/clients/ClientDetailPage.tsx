@@ -15,6 +15,7 @@ import { ClientGoalsCard } from '../goals/ClientGoalsCard'
 import { MeasurementsCard } from '../measurements/MeasurementsCard'
 import { ClientPlansCard } from '../plans/ClientPlansCard'
 import { WeeklyReportDialog } from '../reports/WeeklyReportDialog'
+import { ClientAccessCard } from './ClientAccessCard'
 import { ClientFormDialog } from './ClientFormDialog'
 import { DeleteClientDialog } from './DeleteClientDialog'
 import { ConditionsCard, MedicationsCard, RecommendationsCard } from './health-cards'
@@ -119,6 +120,7 @@ export function ClientDetailPage() {
           </dl>
         </Card>
         <div className="min-w-0 space-y-6 lg:col-start-1">
+          {repositories.online && <ClientAccessCard client={client} online={repositories.online} />}
           <ConditionsCard clientId={client.id} />
           <MedicationsCard clientId={client.id} />
         </div>

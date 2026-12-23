@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/Button'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/feedback'
 import { signOut } from '../../data/api/gate'
 import { RepositoryError, type AccountControls, type AccountInfo, type SyncControls } from '../../data/repositories'
+import { PORTAL_PATH } from '../../data/api/portal'
 import { operator, TERMS_VERSION } from '../legal/legal-content'
 import { TermsScreen } from './TermsScreen'
 
@@ -22,6 +23,8 @@ export function AuthGate({ controls, sync, children }: { controls: AccountContro
 
   const load = useCallback(() => {
     controls.open().then(setAccount, (reason) => {
+      // Danışan kendi ekranına gider; uygulama ana ekrandan hep "/" ile açılır.
+      if (reason instanceof RepositoryError && reason.code === 'client_account') return window.location.replace(PORTAL_PATH)
       // Giriş sayfası açılana kadar yükleniyor ekranı kalır.
       if (!(reason instanceof RepositoryError && reason.code === 'unauthorized')) setError(reason)
     })

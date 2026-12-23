@@ -10,6 +10,7 @@ export function createDemoRepositories(store: DemoStore, options?: LocalOptions)
     mode: 'demo',
     account: null,
     sync: null,
+    online: null,
     demo: {
       async info() {
         const { seededAt, data } = store.read()

@@ -10,6 +10,6 @@ export async function resetDatabase() {
   await db.execute(sql`
     truncate table record_changes, recipe_ingredients, plan_meal_items, plan_meals, meal_plans, appointments, client_goals,
       measurements, client_medications, client_conditions, client_recommendations, clients, foods, meal_types, users, subscriptions,
-      account_events
+      account_events, client_access, plan_shares
   `)
 }

@@ -35,7 +35,7 @@ import type {
   RecipeIngredientsInput,
 } from '@diyetgo/shared'
 
-export type RepositoryErrorCode = 'validation' | 'not_found' | 'conflict' | 'restricted' | 'unauthorized' | 'storage' | 'offline'
+export type RepositoryErrorCode = 'validation' | 'not_found' | 'conflict' | 'restricted' | 'unauthorized' | 'client_account' | 'storage' | 'offline'
 
 /**
  * - `validation`: girdi geçersiz; `fieldErrors` alan bazında mesajları içerir.
@@ -43,6 +43,7 @@ export type RepositoryErrorCode = 'validation' | 'not_found' | 'conflict' | 'res
  * - `conflict`: iş kuralı çakışması (randevu saati, hedef dönemi, aynı gün aynı öğün); `conflictingIds` doludur.
  * - `restricted`: ilişkili kayıtlar nedeniyle işlem engellendi (ör. planı olan danışan silinemez).
  * - `unauthorized`: oturum kapalı (yalnızca API modu).
+ * - `client_account`: giriş yapan kişi diyetisyen değil danışan (yalnızca API modu).
  * - `storage`: veri cihaza kaydedilemedi.
  * - `offline`: sunucuya ulaşılamadı (yalnızca API modu).
  */
@@ -223,6 +224,23 @@ export interface SyncControls {
   now(): Promise<void>
 }
 
+/** Danışanın kendi ekranına erişimi. */
+export type ClientAccess =
+  | { state: 'none' | 'revoked' }
+  | { state: 'invited'; expiresAt: string }
+  | { state: 'connected'; email: string; connectedAt: string }
+
+/** Yalnızca API modunda bulunur: danışanı ilgilendiren, internet gerektiren işlemler. Cihazda tutulmaz. */
+export interface OnlineControls {
+  clientAccess(clientId: string): Promise<ClientAccess>
+  /** Yeni davet bağlantısının anahtarı; önceki kullanılmamış bağlantı geçersiz olur. */
+  invite(clientId: string): Promise<{ token: string; expiresAt: string }>
+  revokeAccess(clientId: string): Promise<void>
+  planShare(planId: string): Promise<PlanShare>
+  setPlanShare(planId: string, shared: boolean): Promise<PlanShare>
+}
+export type PlanShare = { shared: boolean; access: ClientAccess['state'] }
+
 export type Repositories = {
   mode: 'demo' | 'api'
   clients: ClientRepository
@@ -241,6 +259,7 @@ export type Repositories = {
   demo: DemoControls | null
   account: AccountControls | null
   sync: SyncControls | null
+  online: OnlineControls | null
   /** Veri değiştiğinde (bu sekmede veya başka sekmede) çağrılır; aboneliği kaldıran fonksiyon döner. */
   subscribe(listener: () => void): () => void
 }

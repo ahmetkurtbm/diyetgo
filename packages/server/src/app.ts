@@ -6,16 +6,20 @@ import type { Db } from './db/client'
 import { ApiError, errorHandler, parse } from './errors'
 import { IDENTITY_HEADER, LOCAL_USER, readIdentity } from './identity'
 import { addStarterFoods, deleteOwnerData, ownerIdFor } from './services/account'
+import { accessOf, inviteClient, planShare, revokeClient, setPlanShare } from './services/client-access'
 import { eraseClient } from './services/erase'
 import { acceptTerms, acceptedTerms, recordEvent } from './services/events'
 import { importBackup } from './services/import'
 import { assertWritable, planFor } from './services/plan'
 import { snapshot, sync } from './services/sync'
+import { portalRoutes } from './routes/portal'
 
 /** İsteğin hangi hesap için gönderildiği (`/api/me` yanıtındaki `id`). */
 export const ACCOUNT_HEADER = 'x-account-id'
 
 const termsSchema = z.object({ version: z.string().min(1).max(20).regex(/^[\w.-]+$/) })
+
+const shareSchema = z.object({ shared: z.boolean() })
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -48,6 +52,12 @@ export function createApp(db: Db, { signingSecret, plansOpen = false }: { signin
     if (user === 'invalid') throw new ApiError('forbidden', 'Bu adres yalnızca site üzerinden kullanılabilir.')
     if (!user) throw new ApiError('unauthorized', 'Oturumunuz kapalı. Lütfen giriş yapın.')
     res.locals.user = user
+    next()
+  })
+  // Danışanın uçları diyetisyen hesabından önce gelir: danışana diyetisyen hesabı açılmaz.
+  app.use('/api/portal', portalRoutes(db, writableLimit))
+  app.use('/api', async (_req, res, next) => {
+    const { user } = res.locals
     res.locals.ownerId = await ownerIdFor(db, user)
     next()
   })
@@ -77,6 +87,29 @@ export function createApp(db: Db, { signingSecret, plansOpen = false }: { signin
   app.delete('/api/clients/:id', async (req, res) => {
     await eraseClient(db, res.locals.ownerId, parse(idSchema.toLowerCase(), req.params.id))
     res.status(204).end()
+  })
+
+  // ---------- Danışan ekranı ----------
+  const idOf = (req: Request) => parse(idSchema.toLowerCase(), req.params.id)
+  app.get('/api/clients/:id/access', async (req, res) => {
+    res.json(await accessOf(db, res.locals.ownerId, idOf(req)))
+  })
+  app.post('/api/clients/:id/access', async (req, res) => {
+    await writableLimit(res.locals.user.authId)
+    res.json(await inviteClient(db, res.locals.ownerId, idOf(req)))
+  })
+  app.delete('/api/clients/:id/access', async (req, res) => {
+    await revokeClient(db, res.locals.ownerId, idOf(req))
+    res.status(204).end()
+  })
+  app.get('/api/plans/:id/share', async (req, res) => {
+    res.json(await planShare(db, res.locals.ownerId, idOf(req)))
+  })
+  app.post('/api/plans/:id/share', express.json({ limit: '1kb' }), async (req, res) => {
+    const { shared } = parse(shareSchema, req.body ?? {})
+    if (shared) await writableLimit(res.locals.user.authId)
+    await setPlanShare(db, res.locals.ownerId, idOf(req), shared)
+    res.json(await planShare(db, res.locals.ownerId, idOf(req)))
   })
   app.post('/api/foods/starter', async (_req, res) => {
     await writableLimit(res.locals.user.authId)

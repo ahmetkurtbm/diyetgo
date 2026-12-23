@@ -1,7 +1,7 @@
 /** Sunucu istekleri. Hata yanıtı (`{ error: { code, message, … } }`) aynı kodlarla `RepositoryError`'a çevrilir. */
 import { RepositoryError, type RepositoryErrorCode } from '../repositories'
 
-const ERROR_CODES = new Set<RepositoryErrorCode>(['validation', 'not_found', 'conflict', 'restricted', 'unauthorized'])
+const ERROR_CODES = new Set<RepositoryErrorCode>(['validation', 'not_found', 'conflict', 'restricted', 'unauthorized', 'client_account'])
 
 const UNREACHABLE = 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.'
 const TIMEOUT = 'Sunucu zamanında yanıt vermedi. Bağlantınızı kontrol edip tekrar deneyin.'

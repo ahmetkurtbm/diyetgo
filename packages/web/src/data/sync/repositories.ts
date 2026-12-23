@@ -7,7 +7,7 @@ import { BACKUP_VERSION } from '@diyetgo/shared/backup'
 import { planState } from '../../lib/plan'
 import { createRequest } from '../api/http'
 import { clientRecordKeys, createLocalRepositories, type LocalStore } from '../local/repositories'
-import { RepositoryError, type AccountControls, type AccountInfo, type Repositories, type SyncControls, type SyncStatus } from '../repositories'
+import { RepositoryError, type AccountControls, type AccountInfo, type OnlineControls, type Repositories, type SyncControls, type SyncStatus } from '../repositories'
 import { openDeviceDatabase, type Changes, type DeviceDatabase, type Name, type Row } from './database'
 import { openSyncedStore, type Message, type SyncedStore } from './store'
 
@@ -387,6 +387,21 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
     now: syncNow,
   }
 
+  /** Yeni kayıt sunucuya ulaşmadan ona bağlı işlem yapılamaz; önce bekleyenler gönderilir. */
+  async function afterSync<T>(run: () => Promise<T>): Promise<T> {
+    if (opened().pending().length > 0) await syncFresh()
+    return forAccount(run)
+  }
+  const path = (kind: 'clients' | 'plans', id: string, action: string) => `/${kind}/${encodeURIComponent(id)}/${action}`
+
+  const online: OnlineControls = {
+    clientAccess: (id) => afterSync(() => request('GET', path('clients', id, 'access'))),
+    invite: (id) => afterSync(() => request('POST', path('clients', id, 'access'))),
+    revokeAccess: (id) => forAccount(() => request('DELETE', path('clients', id, 'access'))),
+    planShare: (id) => afterSync(() => request('GET', path('plans', id, 'share'))),
+    setPlanShare: (id, shared) => afterSync(() => request('POST', path('plans', id, 'share'), { json: JSON.stringify({ shared }) })),
+  }
+
   const repositories = createLocalRepositories(local, { now })
-  return { ...repositories, clients: { ...repositories.clients, erase: eraseClient }, mode: 'api', demo: null, account, sync }
+  return { ...repositories, clients: { ...repositories.clients, erase: eraseClient }, mode: 'api', demo: null, account, sync, online }
 }

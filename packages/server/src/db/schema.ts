@@ -125,6 +125,33 @@ export const clients = pgTable(
   (t) => [unique('clients_owner_id_id_unique').on(t.ownerId, t.id)],
 )
 
+/**
+ * Danışanın kendi ekranına girişi. Davet bağlantısındaki anahtarın yalnızca özeti tutulur; danışan
+ * bağlanınca özet silinir ve bağlantı bir daha çalışmaz. Cihazlara eşitlenmez.
+ */
+export const clientAccess = pgTable(
+  'client_access',
+  {
+    id: id(),
+    ownerId: ownerId(),
+    clientId: uuid('client_id').notNull(),
+    tokenHash: text('token_hash').unique(),
+    tokenExpiresAt: timestamptz('token_expires_at'),
+    /** Bağlanan danışanın auth hesabı. */
+    authId: text('auth_id'),
+    email: text('email'),
+    connectedAt: timestamptz('connected_at'),
+    /** Erişim kapatılınca satır kalır: kişi danışan olarak tanınmaya devam eder. */
+    revokedAt: timestamptz('revoked_at'),
+    ...stamps(),
+  },
+  (t) => [
+    unique('client_access_owner_client_unique').on(t.ownerId, t.clientId),
+    index('client_access_auth_id_idx').on(t.authId),
+    ownedBy(t.ownerId, t.clientId, clients, 'cascade'),
+  ],
+)
+
 export const measurements = pgTable(
   'measurements',
   {
@@ -211,6 +238,19 @@ export const mealPlans = pgTable(
     unique('meal_plans_owner_id_id_unique').on(t.ownerId, t.id),
     check('meal_plans_date_order', sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
   ],
+)
+
+/** Danışana gösterilen planlar. Satır yoksa danışan planı görmez. Cihazlara eşitlenmez. */
+export const planShares = pgTable(
+  'plan_shares',
+  {
+    mealPlanId: uuid('meal_plan_id').primaryKey(),
+    ownerId: ownerId(),
+    /** Plan sonradan başka danışana verilirse paylaşım geçersiz kalır. */
+    clientId: uuid('client_id').notNull(),
+    sharedAt: timestamptz('shared_at').notNull().defaultNow(),
+  },
+  (t) => [ownedBy(t.ownerId, t.mealPlanId, mealPlans, 'cascade')],
 )
 
 export const planMeals = pgTable(
