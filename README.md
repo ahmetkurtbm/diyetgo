@@ -69,7 +69,7 @@ Diyetisyenler için danışan, ölçüm, besin, beslenme planı, randevu ve besl
 - **Verilerimi sil (API modu):** Ayarlar ekranından, e-posta adresi yazılarak; diyetisyenin tüm kayıtları kalıcı olarak silinir. Giriş hesabı auth projesindedir, burada silinmez. Demo modunda hesap yoktur.
 - **Randevular:** Oluşturma, düzenleme, iptal, silme; çakışma kontrolü ve filtreler.
 - **Sürüm ve güncelleme:** Ayarlar'daki "Sürüm" bölümü yüklü sürümü (derleme zamanı) gösterir, açılınca yeni sürümü kendiliğinden denetler: yeni sürüm varsa "Yeni sürüme güncelle" düğmesi, yoksa "Güncelsiniz" yazar. Alttaki "yeni sürüm hazır" önerisini kaçıran veya kapatan kullanıcı güncellemeyi buradan yapabilir. Güncelleme sayfayı yeniler; kayıtlı veriler korunur.
-- **Randevu hatırlatıcıları:** Planlanmış her randevudan 1 saat önce ve randevu saatinde sistem bildirimi, ses (Web Audio ile üretilen kısa çan sesi) ve ekranda uyarı. Ayarlar'dan açılıp kapatılır, sesi denenir. Hatırlatıcılar uygulama (veya yüklü uygulama penceresi) açıkken çalışır; uygulama tamamen kapalıyken bildirim gelmesi için sunucudan gönderilen push gerekir ve backend henüz yayında değildir. iPhone/iPad'de sistem bildirimi için uygulamanın ana ekrana eklenmesi gerekir (iOS 16.4+).
+- **Randevu hatırlatıcıları:** Planlanmış her randevudan 1 saat önce ve randevu saatinde sistem bildirimi, ses (Web Audio ile üretilen kısa çan sesi) ve ekranda uyarı. Ayarlar'dan açılıp kapatılır, sesi denenir. Hatırlatıcılar uygulama (veya yüklü uygulama penceresi) açıkken çalışır; uygulama tamamen kapalıyken bildirim gelmez (sunucudan gönderilen bildirim henüz yok). iPhone/iPad'de sistem bildirimi için uygulamanın ana ekrana eklenmesi gerekir (iOS 16.4+).
 - **Hedefler:** Dönemli enerji ve makro hedefleri, geçmişin korunması, isteğe bağlı Mifflin-St Jeor tahmini.
 - **Ayarlar:** Öğün türleri ve demo verilerini sıfırlama.
 
@@ -235,7 +235,7 @@ Tamamlanmayan işler:
   - İki cihaz çevrimdışıyken aynı saate randevu verebilir; ikisi de kalır.
   - Çıkış yapınca cihazdaki kopya silinir. Çıkış yapılmamış cihazda kayıtlar tarayıcıda durur.
   - Bir cihazda ilk açılış internet ister.
-- **Yayına alma ve KVKK:** Hesaplı sürüm henüz yayında değil. Açık rıza ve aydınlatma metinleri, erişim kayıtları ve yedekleme henüz yapılmadı; bu yüzden gerçek kişisel veya sağlık verisi kullanılmamalıdır.
+- **Yayına alma ve KVKK:** Hesaplı sürüm deneme amacıyla yayında, veritabanı her gece yedekleniyor. Açık rıza ve aydınlatma metinleri ile erişim kayıtları henüz yapılmadı; bu yüzden gerçek kişisel veya sağlık verisi kullanılmamalıdır.
 - **Danışan hesapları:** Danışanın kendi verisini görmesi ve girmesi (danışan uygulaması) henüz yok; danışana şimdilik haftalık rapor görseli gönderilebilir.
 
 ## Yayın

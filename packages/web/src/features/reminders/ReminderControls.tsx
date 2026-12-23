@@ -126,7 +126,7 @@ export function RemindersSection() {
         )}
 
         <p className="rounded-md bg-slate-50 p-3 text-xs text-slate-600 ring-1 ring-slate-100">
-          Hatırlatıcılar uygulama (veya yüklü uygulama penceresi) açıkken çalışır. Uygulama tamamen kapalıyken bildirim gelmez; bunun için sunucudan gönderilen bildirim gerekir ve backend henüz yayında değil. Telefon ekranı kilitliyken tarayıcı sayaçları geciktirebilir.
+          Hatırlatıcılar uygulama (veya yüklü uygulama penceresi) açıkken çalışır. Uygulama tamamen kapalıyken bildirim gelmez. Telefon ekranı kilitliyken tarayıcı sayaçları geciktirebilir.
         </p>
       </div>
     </Card>

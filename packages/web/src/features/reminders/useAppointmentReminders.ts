@@ -1,7 +1,7 @@
 /**
  * Uygulama açıkken randevu hatırlatıcılarını kurar: randevudan 1 saat önce ve randevu saatinde sistem
  * bildirimi, ses ve ekranda uyarı. Uygulama kapalıyken bildirim gelmez (bunun için sunucudan
- * gönderilen push gerekir; backend henüz yayında değil).
+ * gönderilen push gerekir, o henüz yok).
  */
 import { upcomingReminders, type Client } from '@diyetgo/shared'
 import { useEffect, useState } from 'react'
