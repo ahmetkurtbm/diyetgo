@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_THEME, PDF_THEMES, themeById } from './pdf-themes'
-import { decorationSvg } from './plan-decor'
+import { continuationSvg, coverSvg } from './plan-decor'
 
 describe('PDF temaları', () => {
-  it('her temanın kimliği, rengi, çiçek türü veya deseni benzersizdir', () => {
+  it('her temanın kimliği, rengi ve meyvesi benzersizdir', () => {
     expect(new Set(PDF_THEMES.map((t) => t.id)).size).toBe(PDF_THEMES.length)
     expect(new Set(PDF_THEMES.map((t) => t.accent)).size).toBe(PDF_THEMES.length)
-    expect(new Set(PDF_THEMES.map((t) => t.flower)).size).toBe(PDF_THEMES.length)
-    expect(new Set(PDF_THEMES.map((t) => t.pattern)).size).toBe(PDF_THEMES.length)
+    expect(new Set(PDF_THEMES.map((t) => t.fruit)).size).toBe(PDF_THEMES.length)
   })
 
   it('bilinmeyen kimlikte varsayılan temaya döner', () => {
@@ -16,8 +15,8 @@ describe('PDF temaları', () => {
   })
 
   it('her tema geçerli, birbirinden farklı bir sayfa süsü (SVG) üretir', () => {
-    const svgs = PDF_THEMES.map((t) => decorationSvg(t))
-    for (const svg of svgs) {
+    const svgs = PDF_THEMES.map(coverSvg)
+    for (const svg of [...svgs, ...PDF_THEMES.map(continuationSvg)]) {
       expect(svg.startsWith('<svg')).toBe(true)
       expect(svg.endsWith('</svg>')).toBe(true)
     }

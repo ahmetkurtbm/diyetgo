@@ -48,6 +48,13 @@ describe('pageCuts', () => {
     ])
   })
 
+  it('ilk sayfanın yüksekliği farklı olabilir', () => {
+    expect(pageCuts([300, 600, 900, 1200, 1500], 1500, 700, 1000)).toEqual([
+      [0, 900],
+      [900, 1500],
+    ])
+  })
+
   it('sayfadan büyük tek blok sayfa sınırında kesilir', () => {
     expect(pageCuts([2500], 2500, 1000)).toEqual([
       [0, 1000],

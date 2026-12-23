@@ -2,7 +2,7 @@
  * Planı PDF olarak indirir veya Canva'ya yapıştırmak için kopyalar. Elle yazılan metin
  * dışa aktarılırken düzeltilir (bkz. `correctMealText`); kayıtlı veri değişmez.
  */
-import { planDocumentToHtml, planDocumentToText, type Client, type Food, type MealPlan, type MealType, type PlanMeal, type PlanMealItem } from '@diyetgo/shared'
+import { planDocumentToHtml, planDocumentToText, type Client, type Food, type MealPlan, type MealType, type PlanDocument, type PlanMeal, type PlanMealItem } from '@diyetgo/shared'
 import { ClipboardCopy, FileDown } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -15,12 +15,11 @@ import { saveBlob, slug } from '../../lib/files'
 import { today } from '../../lib/format'
 import { buildPdf, pageCuts, renderScale, type PdfPage } from '../../lib/pdf'
 import { PDF_THEMES, themeById, type PdfTheme } from '../../lib/pdf-themes'
-import { loadDecoration, PAGE_PX } from '../../lib/plan-decor'
+import { BOTTOM_PX, fruitUrl, loadContinuation, PAGE_PX, SIDE_PX, TOP_PX } from '../../lib/plan-decor'
 import { buildPlanDocument } from './plan-document'
 import { PlanDocumentView } from './PlanDocumentView'
 
 const MAX_SCALE = 2
-const MARGIN_PX = 56
 const NAME_KEY = 'diyetgo:dietitian-name'
 const THEME_KEY = 'diyetgo:pdf-theme'
 const MACROS_KEY = 'diyetgo:pdf-macros'
@@ -49,17 +48,36 @@ function savedMacros(): boolean {
   }
 }
 
+/** Devam sayfasının başlığı ve her sayfanın altlığı; metinler görselde değil burada yazılır ki belgenin yazı tipi kullanılsın. */
+function drawPageText(context: CanvasRenderingContext2D, theme: PdfTheme, doc: PlanDocument, continued: string, page: number, total: number) {
+  const right = PAGE_PX.width - SIDE_PX
+  const text = (value: string, x: number, y: number, style: string, color: string, align: CanvasTextAlign = 'left') => {
+    context.font = `${style} "Nunito Sans Variable", system-ui, sans-serif`
+    context.fillStyle = color
+    context.textAlign = align
+    context.fillText(value, x, y, 520)
+  }
+  if (page > 1) text([doc.clientName, continued && `${continued} (devamı)`].filter(Boolean).join('   ·   '), SIDE_PX, 46, '700 14px', theme.accent)
+  const y = PAGE_PX.height - 24
+  context.fillStyle = theme.line
+  context.fillRect(SIDE_PX, y - 20, right - SIDE_PX, 1)
+  text([doc.dietitianName, doc.title].filter(Boolean).join('   ·   '), SIDE_PX, y, '600 12.5px', theme.muted)
+  text(`${page} / ${total}`, right, y, '700 12.5px', theme.accent, 'right')
+}
+
 /**
- * Belgeyi bloklara göre sayfalara böler, her sayfayı ayrı çizip çiçekli zemini ekler ve PDF yazar.
+ * Belgeyi bloklara göre sayfalara böler, her sayfayı ayrı çizip süsünü ekler ve PDF yazar.
  * Tüm belge tek görsele çizilmediği için uzun planlarda da ölçek düşmez.
  */
-async function renderPdf(node: HTMLElement, theme: PdfTheme): Promise<Blob> {
+async function renderPdf(node: HTMLElement, theme: PdfTheme, doc: PlanDocument): Promise<Blob> {
   // Kütüphane yalnızca çıktı üretilirken yüklenir; ana paket büyümez.
   const { domToCanvas } = await import('modern-screenshot')
   const top = node.getBoundingClientRect().top
-  const bottoms = [...node.querySelectorAll('[data-pdf-block]')].map((el) => el.getBoundingClientRect().bottom - top)
-  const cuts = pageCuts(bottoms, node.offsetHeight, PAGE_PX.height - 2 * MARGIN_PX)
-  const decoration = await loadDecoration(theme)
+  const blocks = [...node.querySelectorAll<HTMLElement>('[data-pdf-block]')].map((el) => ({ bottom: el.getBoundingClientRect().bottom - top, heading: el.dataset.pdfBlock ?? '' }))
+  const bottoms = blocks.map((b) => b.bottom)
+  // Son bloktan sonraki boşluk tek başına yeni sayfa açmasın.
+  const cuts = pageCuts(bottoms, Math.max(...bottoms), PAGE_PX.height - TOP_PX - BOTTOM_PX, PAGE_PX.height - BOTTOM_PX)
+  const continuation = await loadContinuation(theme)
 
   // Sayfa dilimi kadar yükseklikte, taşması gizli bir pencere; belgenin kopyası içinde yukarı kaydırılır.
   const host = document.createElement('div')
@@ -74,7 +92,7 @@ async function renderPdf(node: HTMLElement, theme: PdfTheme): Promise<Blob> {
 
   const pages: PdfPage[] = []
   try {
-    for (const [from, to] of cuts) {
+    for (const [index, [from, to]] of cuts.entries()) {
       slice.style.height = `${to - from}px`
       copy.style.marginTop = `${-from}px`
       const scale = renderScale(PAGE_PX.width, to - from, MAX_SCALE)
@@ -83,10 +101,12 @@ async function renderPdf(node: HTMLElement, theme: PdfTheme): Promise<Blob> {
       page.width = Math.round(PAGE_PX.width * scale)
       page.height = Math.round(PAGE_PX.height * scale)
       const context = page.getContext('2d')!
-      context.fillStyle = theme.bg
+      context.fillStyle = '#ffffff'
       context.fillRect(0, 0, page.width, page.height)
-      context.drawImage(decoration, 0, 0, page.width, page.height)
-      context.drawImage(source, 0, MARGIN_PX * scale)
+      context.drawImage(source, 0, (index === 0 ? 0 : TOP_PX) * scale)
+      if (index > 0) context.drawImage(continuation, 0, 0, page.width, page.height)
+      context.scale(scale, scale)
+      drawPageText(context, theme, doc, blocks.find((b) => b.bottom > from + 1)?.heading ?? '', index + 1, cuts.length)
       const blob = await new Promise<Blob | null>((resolve) => page.toBlob(resolve, 'image/jpeg', 0.92))
       if (!blob) throw new Error('Sayfa görseli oluşturulamadı')
       pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: page.width, height: page.height })
@@ -171,7 +191,7 @@ export function PlanExportDialog({ open, plan, client, meals, items, foodsById, 
     try {
       rememberName()
       await document.fonts?.ready
-      saveBlob(await renderPdf(captureRef.current, theme), `diyetgo-plan-${slug(client.firstName)}-${today()}.pdf`)
+      saveBlob(await renderPdf(captureRef.current, theme, doc), `diyetgo-plan-${slug(client.firstName)}-${today()}.pdf`)
       toast.success('PDF indirildi.')
     } catch {
       toast.error('PDF oluşturulamadı. Lütfen tekrar deneyin.')
@@ -237,7 +257,7 @@ export function PlanExportDialog({ open, plan, client, meals, items, foodsById, 
                 onClick={() => setTheme(t)}
                 className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm pointer-coarse:min-h-11 ${t.id === theme.id ? 'border-brand-600 bg-brand-50 text-brand-800 ring-2 ring-brand-600/30' : 'border-slate-300 bg-surface text-slate-700 hover:border-slate-400'}`}
               >
-                <span aria-hidden className="size-4 rounded-full ring-1 ring-black/10" style={{ background: `linear-gradient(135deg, ${t.stripFrom}, ${t.petals[0]} 55%, ${t.accent})` }} />
+                <img alt="" src={fruitUrl(t)} className="size-6" />
                 {t.name}
               </button>
             ))}
@@ -254,12 +274,12 @@ export function PlanExportDialog({ open, plan, client, meals, items, foodsById, 
         ) : (
           <div className="overflow-hidden rounded-md border border-slate-200">
             <div aria-label="Belge önizlemesi" style={{ zoom }}>
-              <PlanDocumentView doc={doc} theme={theme} decorated />
+              <PlanDocumentView doc={doc} theme={theme} />
             </div>
           </div>
         )}
       </div>
-      {/* PDF bu gizli kopyadan üretilir: ölçek ve kaydırmadan etkilenmez, zemin şeffaftır. */}
+      {/* PDF bu gizli kopyadan üretilir: ölçek ve kaydırmadan etkilenmez. */}
       {open &&
         !empty &&
         createPortal(

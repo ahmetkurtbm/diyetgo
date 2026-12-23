@@ -33,11 +33,13 @@ export type PlanDocumentOptions = {
   notes?: boolean
 }
 
-function itemLine(item: PlanMealItem, food: Food | undefined): string {
-  // MealCard'daki gösterimle aynı: ad, temel birimde miktar ve varsa porsiyon karşılığı.
-  const line = `${food ? foodLabel(food) : 'Bilinmeyen besin'}: ${formatNumber(item.quantity, 2)} ${food ? baseUnitLabels[food.baseUnit] : 'g'}`
-  const portion = food ? portionText(food, item.quantity) : null
-  return portion ? `${line} (${portion})` : line
+/** MealCard'daki gösterimle aynı: ad, temel birimde miktar ve varsa porsiyon karşılığı. */
+function itemRow(item: PlanMealItem, food: Food | undefined) {
+  return {
+    name: food ? foodLabel(food) : 'Bilinmeyen besin',
+    amount: `${formatNumber(item.quantity, 2)} ${food ? baseUnitLabels[food.baseUnit] : 'g'}`,
+    portion: food ? portionText(food, item.quantity) : null,
+  }
 }
 
 export function buildPlanDocument(
@@ -64,9 +66,11 @@ export function buildPlanDocument(
   /** Hesaplanan planlardaki bir öğün: besin satırları, saat ve not. */
   function itemMeal(meal: PlanMeal, name: string) {
     const note = notes ? mealLines(meal.notes) : []
+    const rows = itemsOf(new Set([meal.id])).map((i) => itemRow(i, foodsById.get(i.foodId)))
     return {
       name: meal.time ? `${name} · ${meal.time}` : name,
-      lines: itemsOf(new Set([meal.id])).map((i) => itemLine(i, foodsById.get(i.foodId))),
+      rows,
+      lines: rows.map(({ name: food, amount, portion }) => `${food}: ${amount}${portion ? ` (${portion})` : ''}`),
       ...(note.length > 0 && { note }),
     }
   }

@@ -114,8 +114,11 @@ export type PlanDocument = {
   days: { heading: string; meals: PlanDocumentMeal[]; totals?: string }[]
 }
 
-/** `note` öğün notudur; `totals` hazır yazılmış enerji ve makro satırıdır. */
-export type PlanDocumentMeal = { name: string; lines: string[]; note?: string[]; totals?: string }
+/**
+ * `note` öğün notudur; `totals` hazır yazılmış enerji ve makro satırıdır. `rows`, besinlerden hesaplanan
+ * öğünlerde `lines` ile aynı içeriğin parçalarıdır (PDF'te tablo olarak dizilir).
+ */
+export type PlanDocumentMeal = { name: string; lines: string[]; rows?: { name: string; amount: string; portion: string | null }[]; note?: string[]; totals?: string }
 
 /** Canva'ya veya başka bir metin alanına yapıştırmak için düz metin. */
 export function planDocumentToText(doc: PlanDocument): string {

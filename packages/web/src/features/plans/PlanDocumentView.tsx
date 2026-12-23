@@ -1,191 +1,190 @@
 /**
- * Planın PDF/önizleme görünümü: A4 genişliğinde, temaya göre renkli ve çiçek süslü belge.
+ * Planın PDF/önizleme görünümü: A4 genişliğinde, temaya göre renkli belge.
  * Boyutlar piksel olarak sabittir (A4 = 794 px genişlik) ki PDF çıktısı ekrana göre değişmesin.
- * `data-pdf-block` işaretli öğeler sayfa kesilirken bölünmez (bkz. `pageCuts`).
+ * `data-pdf-block` işaretli öğeler sayfa kesilirken bölünmez (bkz. `pageCuts`); değeri, sayfa bu bloğun
+ * önünden kesilirse üstte yazılacak gün başlığıdır (günün ilk bloğunda boştur).
  */
-import { recommendationIcon, type PlanDocument, type RecommendationIcon } from '@diyetgo/shared'
-import { forwardRef } from 'react'
+import { foldTurkish, recommendationIcon, type PlanDocument, type PlanDocumentMeal, type RecommendationIcon } from '@diyetgo/shared'
+import { Apple, Bean, Carrot, Coffee, Fish, GlassWater, Leaf, Salad, Soup, Utensils, type LucideIcon } from 'lucide-react'
+import { forwardRef, type CSSProperties } from 'react'
 import { type PdfTheme } from '../../lib/pdf-themes'
-import { decorationDataUrl, PAGE_PX, SIDE_PX } from '../../lib/plan-decor'
+import { COVER_ART_PX, COVER_PX, coverUrl, PAGE_PX, SIDE_PX } from '../../lib/plan-decor'
 
-type Props = {
-  doc: PlanDocument
-  theme: PdfTheme
-  /** `true` ise sayfa süsü arka plan olarak çizilir (önizleme); PDF'te süs her sayfaya ayrıca çizilir. */
-  decorated?: boolean
+const RECOMMENDATION_ICONS: Record<RecommendationIcon, LucideIcon> = { water: GlassWater, fish: Fish, vegetable: Carrot, legume: Bean, flower: Leaf }
+
+function mealIcon(name: string): LucideIcon {
+  const text = foldTurkish(name)
+  if (/kahvalti/.test(text)) return Coffee
+  if (/ara|atistirma/.test(text)) return Apple
+  if (/ogle/.test(text)) return Salad
+  if (/aksam/.test(text)) return Soup
+  return Utensils
 }
 
-function FlowerMark({ theme }: { theme: PdfTheme }) {
-  return (
-    <svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden>
-      {[0, 72, 144, 216, 288].map((a) => (
-        <ellipse key={a} cx="0" cy="-4.2" rx="2.6" ry="4.2" fill={theme.petals[0]} transform={`rotate(${a})`} />
-      ))}
-      <circle r="1.8" fill={theme.center} />
-    </svg>
-  )
+/** "Kahvaltı · 08:00" gibi başlıkları iki parçaya ayırır. */
+function split(heading: string): [string, string] {
+  const at = heading.indexOf(' · ')
+  return at < 0 ? [heading, ''] : [heading.slice(0, at), heading.slice(at + 3)]
 }
 
-function Divider({ theme }: { theme: PdfTheme }) {
-  return (
-    <div aria-hidden style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '14px 0' }}>
-      <span style={{ flex: 1, height: 1, background: theme.line }} />
-      <FlowerMark theme={theme} />
-      <span style={{ flex: 1, height: 1, background: theme.line }} />
-    </div>
-  )
-}
+const display: CSSProperties = { fontFamily: 'var(--font-display)', fontWeight: 600 }
+const numeric: CSSProperties = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }
 
-/** Öneri satırının simgesi; renkler temadan gelir. */
-function Icon({ kind, theme }: { kind: RecommendationIcon; theme: PdfTheme }) {
-  const fill = theme.accent
-  const shapes: Record<RecommendationIcon, React.ReactNode> = {
-    water: <path d="M12 3 C12 3 5.5 10.5 5.5 15 a6.5 6.5 0 0 0 13 0 C18.5 10.5 12 3 12 3 Z" fill={fill} />,
-    fish: (
-      <>
-        <ellipse cx="10" cy="12" rx="7" ry="4.6" fill={fill} />
-        <path d="M15.5 12 L21.5 7.5 L21.5 16.5 Z" fill={fill} />
-        <circle cx="6.6" cy="11" r="0.9" fill="#ffffff" />
-      </>
-    ),
-    vegetable: (
-      <>
-        <path d="M4.5 19.5 C4.5 9.5 10.5 4 20 4 C20 13.5 14.5 19.5 4.5 19.5 Z" fill={fill} />
-        <path d="M5 19 L15 9" stroke="#ffffff" strokeWidth="1" fill="none" opacity="0.7" />
-      </>
-    ),
-    legume: (
-      <>
-        <ellipse cx="9" cy="13" rx="3.6" ry="6.6" transform="rotate(25 9 13)" fill={fill} />
-        <ellipse cx="15.5" cy="11" rx="3.6" ry="6.6" transform="rotate(25 15.5 11)" fill={fill} opacity="0.75" />
-      </>
-    ),
-    flower: (
-      <>
-        {[0, 72, 144, 216, 288].map((a) => (
-          <ellipse key={a} cx="12" cy="7.5" rx="3.2" ry="5" transform={`rotate(${a} 12 12)`} fill={fill} opacity="0.9" />
-        ))}
-        <circle cx="12" cy="12" r="2.4" fill={theme.center} />
-      </>
-    ),
-  }
+function Badge({ icon: Icon, theme }: { icon: LucideIcon; theme: PdfTheme }) {
   return (
-    <span
-      aria-hidden
-      style={{ flex: 'none', width: 34, height: 34, borderRadius: 999, background: '#ffffff', border: `1.5px solid ${theme.line}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-    >
-      <svg width="22" height="22" viewBox="0 0 24 24">
-        {shapes[kind]}
-      </svg>
+    <span aria-hidden style={{ flex: 'none', width: 30, height: 30, borderRadius: 999, background: theme.accent, color: '#ffffff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+      <Icon width={17} height={17} strokeWidth={2} />
     </span>
   )
 }
 
-export const PlanDocumentView = forwardRef<HTMLDivElement, Props>(function PlanDocumentView({ doc, theme, decorated = false }, ref) {
+function Heading({ text, icon, theme }: { text: string; icon?: LucideIcon; theme: PdfTheme }) {
+  const [main, rest] = split(text)
   return (
-    <div
-      ref={ref}
-      style={{
-        width: PAGE_PX.width,
-        boxSizing: 'border-box',
-        padding: `0 ${SIDE_PX + 36}px`,
-        color: theme.ink,
-        fontFamily: 'var(--font-sans)',
-        fontSize: 15,
-        lineHeight: 1.5,
-        ...(decorated ? { backgroundImage: `url("${decorationDataUrl(theme)}")`, backgroundSize: `${PAGE_PX.width}px ${PAGE_PX.height}px`, backgroundRepeat: 'repeat-y', paddingTop: 56, paddingBottom: 56 } : {}),
-      }}
-    >
-      <div data-pdf-block style={{ textAlign: 'center', paddingBottom: 6 }}>
-        <p style={{ margin: 0, fontSize: 12, letterSpacing: 4, color: theme.accent, fontWeight: 700 }}>BESLENME PLANI</p>
-        <h1 style={{ margin: '8px 0 0', fontFamily: 'var(--font-display)', fontSize: 30, lineHeight: 1.2, color: theme.title, fontWeight: 600 }}>{doc.title}</h1>
-        <Divider theme={theme} />
-        <div style={{ background: theme.soft, border: `1px solid ${theme.line}`, borderRadius: 14, padding: '12px 18px', textAlign: 'left', display: 'grid', gap: 4 }}>
-          <Row theme={theme} label="Danışan" value={doc.clientName} />
-          <Row theme={theme} label="Tarih" value={doc.periodLabel} />
-          {doc.dietitianName && <Row theme={theme} label="Diyetisyen" value={doc.dietitianName} />}
-        </div>
+    <div style={{ paddingTop: 20 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, background: theme.band, borderRadius: '10px 10px 0 0', padding: '9px 16px', color: theme.deep }}>
+        {icon && <Badge icon={icon} theme={theme} />}
+        <h2 style={{ ...display, margin: 0, fontSize: 21, lineHeight: 1.25, color: theme.deep }}>{main}</h2>
+        {rest && <span style={{ marginLeft: 'auto', fontSize: 14, fontWeight: 700 }}>{rest}</span>}
       </div>
-
-      {doc.days.map((day) =>
-        day.meals.map((meal, index) => (
-          <div key={`${day.heading}-${meal.name}`} data-pdf-block style={{ paddingBottom: 14 }}>
-            {index === 0 && (
-              <h2
-                style={{
-                  margin: '14px 0 10px',
-                  padding: '6px 16px',
-                  borderRadius: 999,
-                  background: `linear-gradient(90deg, ${theme.pillFrom}, ${theme.pillTo})`,
-                  color: theme.title,
-                  fontFamily: 'var(--font-display)',
-                  fontSize: 17,
-                  fontWeight: 600,
-                  display: 'inline-block',
-                }}
-              >
-                {day.heading}
-              </h2>
-            )}
-            <h3 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700, color: theme.accent }}>✿ {meal.name}</h3>
-            <ul style={{ margin: 0, paddingLeft: 22, listStyle: 'none' }}>
-              {meal.lines.map((line, i) => (
-                <li key={i} style={{ position: 'relative', paddingLeft: 4 }}>
-                  <span aria-hidden style={{ position: 'absolute', left: -16, color: theme.bullet }}>
-                    •
-                  </span>
-                  {line}
-                </li>
-              ))}
-            </ul>
-            {meal.note && (
-              <p style={{ margin: '2px 0 0', paddingLeft: 10, borderLeft: `3px solid ${theme.line}`, fontSize: 13, fontStyle: 'italic' }}>
-                {meal.note.map((line, i) => (
-                  <span key={i} style={{ display: 'block' }}>
-                    {line}
-                  </span>
-                ))}
-              </p>
-            )}
-            {meal.totals && <p style={{ margin: '4px 0 0', fontSize: 12, color: theme.accent }}>{meal.totals}</p>}
-            {index === day.meals.length - 1 && day.totals && (
-              <p style={{ margin: '10px 0 0', padding: '6px 14px', background: theme.soft, border: `1px solid ${theme.line}`, borderRadius: 10, fontSize: 13, fontWeight: 700 }}>
-                {day.totals}
-              </p>
-            )}
-          </div>
-        )),
-      )}
-
-      {doc.recommendations.length > 0 && (
-        <div data-pdf-block style={{ paddingBottom: 14 }}>
-          <div style={{ margin: '10px 0 0', background: theme.soft, border: `2px solid ${theme.line}`, borderRadius: 22, padding: '14px 18px 8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 8 }}>
-              <FlowerMark theme={theme} />
-              <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 19, color: theme.title, fontWeight: 600 }}>Öneriler</h2>
-              <FlowerMark theme={theme} />
-            </div>
-            <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 8 }}>
-              {doc.recommendations.map((line, i) => (
-                <li key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#ffffff', border: `1px solid ${theme.line}`, borderRadius: 999, padding: '5px 16px 5px 6px' }}>
-                  <Icon kind={recommendationIcon(line)} theme={theme} />
-                  <span>{line}</span>
-                </li>
-              ))}
-            </ul>
-            <div style={{ height: 8 }} />
-          </div>
-        </div>
-      )}
     </div>
   )
-})
+}
 
-function Row({ theme, label, value }: { theme: PdfTheme; label: string; value: string }) {
+function Totals({ text, theme, strong }: { text: string; theme: PdfTheme; strong?: boolean }) {
+  const at = text.indexOf(': ')
+  const [label, parts] = [text.slice(0, at), text.slice(at + 2).split(' · ')]
   return (
-    <p style={{ margin: 0 }}>
-      <span style={{ display: 'inline-block', width: 92, color: theme.accent, fontWeight: 700 }}>{label}</span>
-      {value}
+    <p
+      style={{
+        ...numeric,
+        whiteSpace: 'normal',
+        margin: strong ? 0 : '8px 0 0',
+        display: 'flex',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        gap: '2px 16px',
+        fontSize: strong ? 14 : 12.5,
+        fontWeight: 700,
+        ...(strong ? { background: theme.deep, color: '#ffffff', padding: '9px 16px', borderRadius: '0 0 10px 10px' } : { color: theme.accent }),
+      }}
+    >
+      <span>{label}</span>
+      {parts.map((part) => (
+        <span key={part}>{part}</span>
+      ))}
     </p>
   )
 }
+
+function Meal({ meal, icon, theme }: { meal: PlanDocumentMeal; icon?: LucideIcon; theme: PdfTheme }) {
+  const [name, time] = split(meal.name)
+  const Icon = icon
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '168px 1fr', border: `1px solid ${theme.line}`, borderTop: 0, background: '#ffffff' }}>
+      <div style={{ background: theme.soft, padding: '12px 14px', display: 'flex', gap: 10 }}>
+        {Icon && <Badge icon={Icon} theme={theme} />}
+        <div style={{ minWidth: 0, paddingTop: Icon ? 3 : 0 }}>
+          <h3 style={{ margin: 0, fontSize: 15.5, lineHeight: 1.3, fontWeight: 800, color: theme.accent }}>{name}</h3>
+          {time && <p style={{ ...numeric, margin: 0, fontSize: 13.5, fontWeight: 600, color: theme.muted }}>{time}</p>}
+        </div>
+      </div>
+      <div style={{ padding: '7px 16px' }}>
+        <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+          {meal.rows
+            ? meal.rows.map((row, i) => (
+                <li key={i} style={{ display: 'flex', alignItems: 'baseline', gap: 14, padding: '3px 0', borderTop: i ? `1px solid ${theme.line}` : 0 }}>
+                  <span style={{ flex: 1, minWidth: 0 }}>{row.name}</span>
+                  <span style={{ ...numeric, whiteSpace: 'normal', textAlign: 'right', maxWidth: 190, fontWeight: 800 }}>{row.portion ?? row.amount}</span>
+                  <span style={{ ...numeric, width: 62, textAlign: 'right', fontSize: 13, color: theme.muted }}>{row.portion ? row.amount : ''}</span>
+                </li>
+              ))
+            : meal.lines.map((line, i) => (
+                <li key={i} style={{ padding: '3px 0', borderTop: i ? `1px solid ${theme.line}` : 0 }}>
+                  {line}
+                </li>
+              ))}
+        </ul>
+        {meal.note && (
+          <p style={{ margin: '6px 0 0', padding: '6px 10px', borderRadius: 6, background: theme.soft, fontSize: 13.5, color: theme.ink }}>
+            <b>Not: </b>
+            {meal.note.map((line, i) => (
+              <span key={i} style={{ display: i ? 'block' : 'inline' }}>
+                {line}
+              </span>
+            ))}
+          </p>
+        )}
+        {meal.totals && <Totals text={meal.totals} theme={theme} />}
+      </div>
+    </div>
+  )
+}
+
+function Fact({ label, value, theme }: { label: string; value: string; theme: PdfTheme }) {
+  return (
+    <div>
+      <dt style={{ fontSize: 12.5, color: theme.onDeep }}>{label}</dt>
+      <dd style={{ margin: 0, fontSize: 15.5, fontWeight: 700 }}>{value}</dd>
+    </div>
+  )
+}
+
+function Cover({ doc, theme }: { doc: PlanDocument; theme: PdfTheme }) {
+  return (
+    <div
+      data-pdf-block=""
+      style={{
+        position: 'relative',
+        boxSizing: 'border-box',
+        minHeight: COVER_PX,
+        padding: `28px ${COVER_ART_PX - 6}px 22px ${SIDE_PX}px`,
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        gap: 22,
+        background: theme.deep,
+        color: '#ffffff',
+        overflow: 'hidden',
+      }}
+    >
+      <img alt="" src={coverUrl(theme)} width={COVER_ART_PX} height={COVER_PX} style={{ position: 'absolute', right: 0, top: 0, maxWidth: 'none' }} />
+      <h1 style={{ ...display, margin: 0, fontSize: doc.title.length > 45 ? 27 : 35, lineHeight: 1.18, color: '#ffffff', overflowWrap: 'anywhere' }}>{doc.title}</h1>
+      <dl style={{ margin: 0, display: 'flex', flexWrap: 'wrap', gap: '10px 30px' }}>
+        <Fact theme={theme} label="Danışan" value={doc.clientName} />
+        {doc.dietitianName && <Fact theme={theme} label="Diyetisyen" value={doc.dietitianName} />}
+        <Fact theme={theme} label="Tarih" value={doc.periodLabel} />
+      </dl>
+    </div>
+  )
+}
+
+export const PlanDocumentView = forwardRef<HTMLDivElement, { doc: PlanDocument; theme: PdfTheme }>(function PlanDocumentView({ doc, theme }, ref) {
+  return (
+    <div ref={ref} style={{ width: PAGE_PX.width, boxSizing: 'border-box', background: '#ffffff', color: theme.ink, fontFamily: 'var(--font-sans)', fontSize: 15, lineHeight: 1.45 }}>
+      <Cover doc={doc} theme={theme} />
+      <div style={{ padding: `0 ${SIDE_PX}px 24px` }}>
+        {doc.days.map((day) => {
+          // Seçenekli planda bölüm başlığı öğün türüdür; simge başlıkta durur, seçeneklerde tekrarlanmaz.
+          const byType = !/^\d+\. Gün/.test(day.heading)
+          return day.meals.map((meal, index) => (
+            <div key={`${day.heading}-${index}`} data-pdf-block={index === 0 ? '' : day.heading}>
+              {index === 0 && <Heading text={day.heading} icon={byType ? mealIcon(day.heading) : undefined} theme={theme} />}
+              <Meal meal={meal} icon={byType ? undefined : mealIcon(meal.name)} theme={theme} />
+              {index === day.meals.length - 1 && day.totals && <Totals text={day.totals} theme={theme} strong />}
+            </div>
+          ))
+        })}
+        {doc.recommendations.map((line, i) => (
+          <div key={i} data-pdf-block={i === 0 ? '' : 'Öneriler'}>
+            {i === 0 && <Heading text="Öneriler" theme={theme} />}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '9px 16px', border: `1px solid ${theme.line}`, borderTop: 0, background: theme.soft }}>
+              <Badge icon={RECOMMENDATION_ICONS[recommendationIcon(line)]} theme={theme} />
+              <span>{line}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+})

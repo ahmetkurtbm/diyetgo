@@ -77,13 +77,13 @@ export function buildPdf(pages: readonly PdfPage[]): Uint8Array<ArrayBuffer> {
 /**
  * Uzun içeriği sayfalara böler. `bottoms` bölünmemesi istenen blokların alt kenarlarıdır (px, artan
  * sırada); her sayfa mümkün olduğunca son sığan blok kenarında biter. Sığmayan tek bir blok sayfa
- * yüksekliğinden büyükse sayfa sınırında kesilir.
+ * yüksekliğinden büyükse sayfa sınırında kesilir. İlk sayfanın yüksekliği farklı olabilir.
  */
-export function pageCuts(bottoms: readonly number[], total: number, pageHeight: number): [from: number, to: number][] {
+export function pageCuts(bottoms: readonly number[], total: number, pageHeight: number, firstHeight = pageHeight): [from: number, to: number][] {
   const pages: [number, number][] = []
   let start = 0
-  while (total - start > pageHeight) {
-    const limit = start + pageHeight
+  for (let height = firstHeight; total - start > height; height = pageHeight) {
+    const limit = start + height
     const fit = bottoms.filter((b) => b > start && b <= limit)
     const end = fit.length > 0 ? Math.max(...fit) : limit
     pages.push([start, end])
