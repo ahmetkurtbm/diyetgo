@@ -23,6 +23,30 @@ execFileSync('npm', ['run', 'build', '-w', '@diyetgo/web'], {
 })
 cpSync(`${root}packages/web/dist`, `${output}/static`, { recursive: true })
 
+/** Yaklaşan randevu hatırlatması. `schedule/v1beta` tetikleyicisi işlevi dışarıya kapatır. */
+const reminders = `${output}/functions/reminders.func`
+mkdirSync(reminders, { recursive: true })
+await build({
+  entryPoints: [`${server}src/reminders.ts`],
+  outfile: `${reminders}/index.js`,
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'cjs',
+  external: ['pg-native', 'cloudflare:sockets'],
+  logLevel: 'info',
+})
+json(`${reminders}/package.json`, { type: 'commonjs' })
+json(`${reminders}/.vc-config.json`, {
+  runtime: 'nodejs22.x',
+  handler: 'index.js',
+  launcherType: 'Nodejs',
+  shouldAddHelpers: false,
+  regions: ['fra1'],
+  maxDuration: 60,
+  experimentalTriggers: [{ type: 'schedule/v1beta' }],
+})
+
 await build({
   entryPoints: [`${server}src/vercel.ts`],
   outfile: `${func}/index.js`,
@@ -44,6 +68,7 @@ json(`${func}/.vc-config.json`, {
 })
 json(`${output}/config.json`, {
   version: 3,
+  schedules: { 'randevu-hatirlatma': { schedule: '*/15 * * * *', function: 'reminders' } },
   routes: [
     {
       src: '/(.*)',

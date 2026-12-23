@@ -8,6 +8,7 @@ import type {
   Appointment,
   AppointmentInput,
   AppointmentStatus,
+  BookingSettings,
   Client,
   ClientCondition,
   ClientConditionInput,
@@ -238,6 +239,22 @@ export interface OnlineControls {
   revokeAccess(clientId: string): Promise<void>
   planShare(planId: string): Promise<PlanShare>
   setPlanShare(planId: string, shared: boolean): Promise<PlanShare>
+  booking(): Promise<BookingSettings>
+  saveBooking(settings: BookingSettings): Promise<BookingSettings>
+  /** Danışanların onay bekleyen randevu istekleri. */
+  appointmentRequests(): Promise<AppointmentRequest[]>
+  /** Onaylanan istek randevuya dönüşür ve cihaza iner. */
+  decideRequest(id: string, accept: boolean): Promise<void>
+  /** Yakın ve gelecek randevuların görüşme bağlantıları. */
+  meetings(): Promise<{ urls: Record<string, string>; lastUrl: string | null }>
+  setMeeting(appointmentId: string, url: string | null): Promise<void>
+  push: PushApi
+}
+export type AppointmentRequest = { id: string; clientId: string; startsAt: string; endsAt: string }
+export type PushApi = {
+  key(): Promise<{ publicKey: string | null }>
+  subscribe(subscription: PushSubscriptionJSON): Promise<void>
+  unsubscribe(endpoint: string): Promise<void>
 }
 export type PlanShare = { shared: boolean; access: ClientAccess['state'] }
 

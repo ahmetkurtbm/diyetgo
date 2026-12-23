@@ -11,6 +11,8 @@ import { errorMessage } from '../../lib/errors'
 import { formatDateTime, formatLongDate, formatShortDate, formatTime, today } from '../../lib/format'
 import { appointmentStatusLabels, appointmentStatusTones, fullName } from '../../lib/labels'
 import { AppointmentFormDialog } from './AppointmentFormDialog'
+import { MeetingControls, MeetingDialog } from './Meeting'
+import { useMeetings } from './use-meetings'
 import { useAppointmentConflicts } from './conflicts'
 
 type Props = {
@@ -26,9 +28,11 @@ export function AppointmentList({ appointments, clientsById }: Props) {
   const toast = useToast()
   const [editing, setEditing] = useState<Appointment | null>(null)
   const [cancelling, setCancelling] = useState<Appointment | null>(null)
+  const [meeting, setMeeting] = useState<Appointment | null>(null)
   const [deleting, setDeleting] = useState<Appointment | null>(null)
   const date = today()
   const now = Date.now()
+  const { urls, lastUrl, setUrl } = useMeetings()
   const conflicting = new Set(useAppointmentConflicts()?.appointments.map((a) => a.id))
 
   const groups: { date: string; items: Appointment[] }[] = []
@@ -111,6 +115,7 @@ export function AppointmentList({ appointments, clientsById }: Props) {
                   ) : (
                     <Badge tone={appointmentStatusTones[a.status]}>{appointmentStatusLabels[a.status]}</Badge>
                   )}
+                  {a.status === 'scheduled' && !overdue && urls && <MeetingControls url={urls[a.id]} label={slotLabel(a)} onEdit={() => setMeeting(a)} />}
                   <div className="flex shrink-0">
                     <Button variant="ghost" size="sm" aria-label={`${slotLabel(a)} randevusunu düzenle`} onClick={() => setEditing(a)}>
                       <Pencil aria-hidden className="size-4" />
@@ -132,6 +137,7 @@ export function AppointmentList({ appointments, clientsById }: Props) {
       ))}
 
       <AppointmentFormDialog open={editing !== null} appointment={editing ?? undefined} onClose={() => setEditing(null)} />
+      <MeetingDialog open={meeting !== null} url={(meeting && urls?.[meeting.id]) ?? null} suggestion={lastUrl} onSave={(url) => setUrl(meeting!.id, url)} onClose={() => setMeeting(null)} />
       <ConfirmDialog
         open={cancelling !== null}
         title="Randevu iptal edilsin mi?"

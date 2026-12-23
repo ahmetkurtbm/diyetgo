@@ -1,6 +1,7 @@
 /** Danışan ekranının verisi. Cihazda saklanmaz; her açılışta sunucudan alınır. */
 import type { Appointment, Food, MealPlan, MealType, Measurement, PlanMeal, PlanMealItem } from '@diyetgo/shared'
 import { createRequest } from './http'
+import { createPushApi } from './push'
 
 export const PORTAL_PATH = '/danisan'
 export const inviteUrl = (token: string) => `${window.location.origin}${PORTAL_PATH}/davet/${token}`
@@ -16,7 +17,10 @@ export type PortalData = {
   foods: Pick<Food, 'id' | 'name' | 'brand' | 'baseUnit' | 'portionLabel' | 'portionAmount'>[]
   mealTypes: Pick<MealType, 'id' | 'name' | 'sortOrder'>[]
   measurements: Pick<Measurement, 'id' | 'measuredOn' | 'weightKg' | 'waistCm' | 'hipCm' | 'bodyFatPct'>[]
-  appointments: Pick<Appointment, 'id' | 'startsAt' | 'endsAt' | 'status'>[]
+  appointments: (Pick<Appointment, 'id' | 'startsAt' | 'endsAt' | 'status'> & { meetingUrl: string | null })[]
+  /** Diyetisyen internetten randevuyu açtı mı? */
+  canBook: boolean
+  requests: { id: string; startsAt: string; endsAt: string; declined: boolean }[]
 }
 
 export function createPortalApi(request = createRequest()) {
@@ -27,6 +31,10 @@ export function createPortalApi(request = createRequest()) {
     accept: (token: string) => post<{ id: string }>('/accept', { token }),
     data: (id: string) => request<PortalData>('GET', `/portal/${id}`),
     addWeight: (id: string, weightKg: number) => post<void>(`/${id}/weight`, { weightKg }),
+    slots: (id: string) => request<{ slots: string[] }>('GET', `/portal/${id}/slots`),
+    requestAppointment: (id: string, startsAt: string) => post<void>(`/${id}/requests`, { startsAt }),
+    withdrawRequest: (id: string, requestId: string) => request<void>('DELETE', `/portal/${id}/requests/${requestId}`),
+    push: createPushApi(request),
     leave: (id: string) => request<void>('DELETE', `/portal/${id}`),
   }
 }

@@ -316,7 +316,73 @@ export const appointments = pgTable(
     index('appointments_client_id_idx').on(t.clientId),
     ownedBy(t.ownerId, t.clientId, clients, 'restrict'),
     check('appointments_time_order', sql`${t.endsAt} > ${t.startsAt}`),
+    unique('appointments_owner_id_id_unique').on(t.ownerId, t.id),
   ],
+)
+
+/** Görüntülü görüşme bağlantısı. Cihazlara eşitlenmez. */
+export const appointmentMeetings = pgTable(
+  'appointment_meetings',
+  {
+    appointmentId: uuid('appointment_id').primaryKey(),
+    ownerId: ownerId(),
+    url: text('url').notNull(),
+    ...stamps(),
+  },
+  (t) => [ownedBy(t.ownerId, t.appointmentId, appointments, 'cascade')],
+)
+
+/** Gönderilmiş hatırlatmalar; aynı randevu saati iki kez hatırlatılmaz. */
+export const appointmentReminders = pgTable(
+  'appointment_reminders',
+  {
+    appointmentId: uuid('appointment_id')
+      .notNull()
+      .references(() => appointments.id, { onDelete: 'cascade' }),
+    startsAt: timestamptz('starts_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.appointmentId, t.startsAt] })],
+)
+
+/** İnternetten randevu ayarı. */
+export const bookingSettings = pgTable('booking_settings', {
+  ownerId: uuid('owner_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  enabled: boolean('enabled').notNull(),
+  slotMinutes: integer('slot_minutes').notNull(),
+  noticeHours: integer('notice_hours').notNull(),
+  hours: jsonb('hours').$type<{ day: number; start: string; end: string }[]>().notNull(),
+  ...stamps(),
+})
+
+/** Danışanın onay bekleyen veya reddedilen istekleri. Onaylanınca satır silinir ve randevu oluşur. */
+export const appointmentRequests = pgTable(
+  'appointment_requests',
+  {
+    id: id(),
+    ownerId: ownerId(),
+    clientId: uuid('client_id').notNull(),
+    startsAt: timestamptz('starts_at').notNull(),
+    endsAt: timestamptz('ends_at').notNull(),
+    declinedAt: timestamptz('declined_at'),
+    ...stamps(),
+  },
+  (t) => [index('appointment_requests_owner_starts_at_idx').on(t.ownerId, t.startsAt), ownedBy(t.ownerId, t.clientId, clients, 'cascade')],
+)
+
+/** Bildirim gönderilecek cihazlar; diyetisyen ve danışan için ortaktır. */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: id(),
+    authId: text('auth_id').notNull(),
+    endpoint: text('endpoint').notNull().unique(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    ...stamps(),
+  },
+  (t) => [index('push_subscriptions_auth_id_idx').on(t.authId)],
 )
 
 export const clientGoals = pgTable(

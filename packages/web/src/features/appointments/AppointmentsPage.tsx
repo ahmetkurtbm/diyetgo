@@ -10,6 +10,7 @@ import { Card, PageHeader } from '../../components/ui/layout'
 import { today } from '../../lib/format'
 import { appointmentStatusLabels, fullName } from '../../lib/labels'
 import { AppointmentFormDialog } from './AppointmentFormDialog'
+import { AppointmentRequests } from './AppointmentRequests'
 import { AppointmentList } from './AppointmentList'
 
 const periods = {
@@ -81,6 +82,7 @@ export function AppointmentsPage() {
           </Button>
         }
       />
+      <AppointmentRequests />
       {overdueCount > 0 && period !== 'overdue' && (
         <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <AlarmClock aria-hidden className="size-5 shrink-0" />

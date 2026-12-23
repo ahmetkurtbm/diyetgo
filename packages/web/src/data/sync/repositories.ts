@@ -6,6 +6,7 @@ import { clientLimitMessage, PLAN_EXPIRED_MESSAGE, planPackage, type Plan } from
 import { BACKUP_VERSION } from '@diyetgo/shared/backup'
 import { planState } from '../../lib/plan'
 import { createRequest } from '../api/http'
+import { createPushApi } from '../api/push'
 import { clientRecordKeys, createLocalRepositories, type LocalStore } from '../local/repositories'
 import { RepositoryError, type AccountControls, type AccountInfo, type OnlineControls, type Repositories, type SyncControls, type SyncStatus } from '../repositories'
 import { openDeviceDatabase, type Changes, type DeviceDatabase, type Name, type Row } from './database'
@@ -400,6 +401,17 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
     revokeAccess: (id) => forAccount(() => request('DELETE', path('clients', id, 'access'))),
     planShare: (id) => afterSync(() => request('GET', path('plans', id, 'share'))),
     setPlanShare: (id, shared) => afterSync(() => request('POST', path('plans', id, 'share'), { json: JSON.stringify({ shared }) })),
+    booking: () => forAccount(() => request('GET', '/booking')),
+    saveBooking: (settings) => forAccount(() => request('POST', '/booking', { json: JSON.stringify(settings) })),
+    appointmentRequests: () => forAccount(() => request('GET', '/booking/requests')),
+    async decideRequest(id, accept) {
+      // Bu saatteki henüz gönderilmemiş randevu da çakışma denetimine girsin.
+      await afterSync(() => request<void>('POST', `/booking/requests/${encodeURIComponent(id)}`, { json: JSON.stringify({ accept }) }))
+      if (accept) await syncFresh()
+    },
+    meetings: () => forAccount(() => request('GET', '/meetings')),
+    setMeeting: (id, url) => afterSync(() => request('POST', `/meetings/${encodeURIComponent(id)}`, { json: JSON.stringify({ url }) })),
+    push: createPushApi(request),
   }
 
   const repositories = createLocalRepositories(local, { now })

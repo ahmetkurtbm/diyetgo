@@ -7,6 +7,8 @@ import { useAccount } from './account-context'
 import { useAppointmentConflicts } from '../../features/appointments/conflicts'
 import { PageTransition } from '../ui/motion'
 import { ReminderPrompt } from '../../features/reminders/ReminderControls'
+import { remindersEnabled } from '../../features/reminders/reminder-settings'
+import { enablePush } from '../../lib/push'
 import { useAppointmentReminders } from '../../features/reminders/useAppointmentReminders'
 import { InstallPrompt } from './InstallPrompt'
 import { SyncBar, SyncIndicator } from './SyncStatus'
@@ -334,8 +336,13 @@ function PlanNotice() {
 export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
   const { pathname } = useLocation()
-  const isDemo = useRepositories().mode === 'demo'
+  const { mode, online } = useRepositories()
+  const isDemo = mode === 'demo'
   useAppointmentReminders()
+  // İzin verilmişse bu cihazın bildirim kaydı her açılışta tazelenir.
+  useEffect(() => {
+    if (online && remindersEnabled()) void enablePush(online.push)
+  }, [online])
   const demo = useRepositoryQuery((r) => (r.demo ? r.demo.info() : Promise.resolve(null)), [])
   const persistent = demo.data?.persistent ?? true
 

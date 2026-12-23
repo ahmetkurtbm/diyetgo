@@ -8,6 +8,7 @@ import { Card, CardHeader, PageHeader } from '../../components/ui/layout'
 import { AnimatedBar, AnimatedNumber, Stagger, StaggerItem } from '../../components/ui/motion'
 import { formatDate, formatDateTime, formatTime, formatWeekday, formatWeekdayDate, today } from '../../lib/format'
 import { appointmentStatusLabels, appointmentStatusTones, fullName, planStatus } from '../../lib/labels'
+import { AppointmentRequests } from '../appointments/AppointmentRequests'
 import { OVERDUE_APPOINTMENTS_PATH } from '../appointments/AppointmentsPage'
 
 type Activity = { id: string; at: string; title: string; detail: string; to: string }
@@ -237,6 +238,7 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader title="Genel bakış" description={formatDate(date)} />
+      <AppointmentRequests />
       {overdueCount > 0 && (
         <Link
           to={OVERDUE_APPOINTMENTS_PATH}

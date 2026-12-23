@@ -15,6 +15,7 @@ import {
   mealPlans,
   mealTypes,
   measurements,
+  pushSubscriptions,
   recipeIngredients,
   users,
 } from '../db/schema'
@@ -93,6 +94,9 @@ export async function deleteOwnerData(db: Db, ownerId: string): Promise<void> {
     await tx.delete(mealTypes).where(eq(mealTypes.ownerId, ownerId))
     await tx.delete(clients).where(eq(clients.ownerId, ownerId))
     await tx.delete(users).where(eq(users.id, ownerId))
-    if (user) await recordEvent(tx, user.authId, 'data_erased')
+    if (user) {
+      await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.authId, user.authId))
+      await recordEvent(tx, user.authId, 'data_erased')
+    }
   })
 }

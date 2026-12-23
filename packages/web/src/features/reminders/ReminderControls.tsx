@@ -3,6 +3,8 @@ import { Bell, BellOff, Volume2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../../components/ui/Button'
 import { Card, CardHeader } from '../../components/ui/layout'
+import { useRepositories } from '../../data/context'
+import { disablePush, enablePush } from '../../lib/push'
 import { playChime, unlockAudio } from '../../lib/chime'
 import { dismissPrompt, notificationState, promptDismissed, remindersEnabled, setRemindersEnabled, type NotificationState } from './reminder-settings'
 
@@ -20,12 +22,14 @@ async function requestPermission(): Promise<NotificationState> {
 
 /** Bildirim izni henüz sorulmadıysa üstte kısa bir davet gösterir. */
 export function ReminderPrompt() {
+  const { online } = useRepositories()
   const [state, setState] = useState(notificationState)
   const [dismissed, setDismissed] = useState(promptDismissed)
   if (state !== 'default' || dismissed || !remindersEnabled()) return null
 
   async function allow() {
     setState(await requestPermission())
+    if (online) void enablePush(online.push)
     void playChime()
   }
 
@@ -61,6 +65,7 @@ export function ReminderPrompt() {
 }
 
 export function RemindersSection() {
+  const { online } = useRepositories()
   const [enabled, setEnabled] = useState(remindersEnabled)
   const [state, setState] = useState(notificationState)
 
@@ -90,6 +95,7 @@ export function RemindersSection() {
             onChange={(e) => {
               setRemindersEnabled(e.target.checked)
               setEnabled(e.target.checked)
+              if (online) void (e.target.checked ? enablePush(online.push) : disablePush(online.push))
             }}
             className="size-4 rounded border-slate-300 accent-brand-700"
           />
@@ -108,7 +114,10 @@ export function RemindersSection() {
               <BellOff aria-hidden className="size-4" />
               Sistem bildirimi için izin verilmedi.
             </p>
-            <Button size="sm" variant="primary" onClick={async () => setState(await requestPermission())}>
+            <Button size="sm" variant="primary" onClick={async () => {
+                setState(await requestPermission())
+                if (online) void enablePush(online.push)
+              }}>
               Bildirim iznini ver
             </Button>
           </div>
@@ -126,7 +135,9 @@ export function RemindersSection() {
         )}
 
         <p className="rounded-md bg-slate-50 p-3 text-xs text-slate-600 ring-1 ring-slate-100">
-          Hatırlatıcılar uygulama (veya yüklü uygulama penceresi) açıkken çalışır. Uygulama tamamen kapalıyken bildirim gelmez. Telefon ekranı kilitliyken tarayıcı sayaçları geciktirebilir.
+          {online
+            ? 'Bildirim izni verdiğinizde, uygulama kapalıyken de randevudan yaklaşık bir saat önce bildirim gelir. Danışanların randevu istekleri de bildirilir. Telefon bildirimi internet gerektirir.'
+            : 'Hatırlatıcılar uygulama (veya yüklü uygulama penceresi) açıkken çalışır. Uygulama tamamen kapalıyken bildirim gelmez. Telefon ekranı kilitliyken tarayıcı sayaçları geciktirebilir.'}
         </p>
       </div>
     </Card>

@@ -1,3 +1,5 @@
+import { dropSubscription } from '../../lib/push'
+
 /** Giriş ve çıkış gate'in sayfalarındadır; oturum çerezini de yalnızca gate okur. */
 
 export function goToLogin() {
@@ -5,7 +7,9 @@ export function goToLogin() {
 }
 
 /** Çıkış bir form gönderimidir: bağlantıya tıklatarak kimse çıkış yaptırılamaz. */
-export function signOut() {
+export async function signOut() {
+  // Çıkış yapılan cihaza bildirim gelmesin; sunucudaki kayıt ilk gönderimde kendiliğinden silinir.
+  await dropSubscription()
   const form = document.createElement('form')
   form.method = 'post'
   form.action = '/gate/logout'

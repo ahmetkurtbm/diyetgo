@@ -3,6 +3,7 @@ import { MotionConfig } from 'motion/react'
 import { LogOut, Unplug } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AppErrorBoundary } from '../../components/AppErrorBoundary'
+import { InstallPrompt } from '../../components/layout/InstallPrompt'
 import { Button } from '../../components/ui/Button'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/feedback'
 import { Card } from '../../components/ui/layout'
@@ -110,6 +111,7 @@ function Portal({ api }: { api: PortalApi }) {
   const current = data.connections.find((c) => c.id === selected) ?? data.connections[0]
   return (
     <>
+      <InstallPrompt />
       <header className="border-b border-slate-200 bg-surface">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
           <span className="flex min-w-0 items-center gap-2.5">

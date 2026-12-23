@@ -10,7 +10,8 @@ import type { Db } from '../db/client'
 import * as t from '../db/schema'
 import { ApiError, parse } from '../errors'
 import type { GateUser } from '../identity'
-import { hashToken, sharedWith } from './client-access'
+import { bookingSettings, requestsOfClient } from './booking'
+import { hashToken, revokeClient, sharedWith } from './client-access'
 import { createWriter, lockAccount, toRecord, type Row } from './records'
 
 export type Connection = { id: string; ownerId: string; clientId: string; dietitianAuthId: string; dietitianName: string; clientName: string }
@@ -70,7 +71,7 @@ export async function acceptInvite(db: Db, user: GateUser, token: string): Promi
 
 /** Danışan bağlantıyı kendisi kapatır. */
 export async function leave(db: Db, connection: Connection): Promise<void> {
-  await db.update(t.clientAccess).set({ revokedAt: sql`now()`, updatedAt: sql`now()` }).where(eq(t.clientAccess.id, connection.id))
+  await revokeClient(db, connection.ownerId, connection.clientId)
 }
 
 export async function portalData(db: Db, { ownerId, clientId, dietitianName, clientName }: Connection) {
@@ -105,8 +106,9 @@ export async function portalData(db: Db, { ownerId, clientId, dietitianName, cli
     .orderBy(asc(m.measuredOn), asc(m.createdAt))
   const a = t.appointments
   const appointments = await db
-    .select({ id: a.id, startsAt: a.startsAt, endsAt: a.endsAt, status: a.status })
+    .select({ id: a.id, startsAt: a.startsAt, endsAt: a.endsAt, status: a.status, meetingUrl: t.appointmentMeetings.url })
     .from(a)
+    .leftJoin(t.appointmentMeetings, eq(t.appointmentMeetings.appointmentId, a.id))
     .where(and(eq(a.ownerId, ownerId), eq(a.clientId, clientId), gte(a.startsAt, sql`now() - make_interval(days => ${PAST_DAYS})`)))
     .orderBy(asc(a.startsAt))
   return {
@@ -119,6 +121,8 @@ export async function portalData(db: Db, { ownerId, clientId, dietitianName, cli
     mealTypes,
     measurements,
     appointments: appointments.map((row) => toRecord(row)),
+    canBook: (await bookingSettings(db, ownerId)).enabled,
+    requests: await requestsOfClient(db, ownerId, clientId),
   }
 }
 

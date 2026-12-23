@@ -1,6 +1,6 @@
 /** Danışanın ana ekranı: sıradaki randevu, paylaşılan planlar, kilo ve geçmiş randevular. */
 import { planDayDate, type Client, type Food, type MealType } from '@diyetgo/shared'
-import { CalendarDays, NotebookPen } from 'lucide-react'
+import { Bell, NotebookPen } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button } from '../../components/ui/Button'
 import { ConfirmDialog } from '../../components/ui/Dialog'
@@ -10,11 +10,13 @@ import { Card, CardHeader } from '../../components/ui/layout'
 import { useToast } from '../../components/ui/toast-context'
 import type { PortalApi, PortalConnection, PortalData } from '../../data/api/portal'
 import { errorMessage } from '../../lib/errors'
-import { formatDate, formatNumber, formatTime, formatWeekdayDate, today } from '../../lib/format'
-import { appointmentStatusLabels } from '../../lib/labels'
+import { formatDate, formatNumber, today } from '../../lib/format'
+import { enablePush } from '../../lib/push'
 import { useSubmit } from '../../lib/use-submit'
 import { WeightChart } from '../measurements/WeightChart'
+import { notificationState } from '../reminders/reminder-settings'
 import { buildPlanDocument } from '../plans/plan-document'
+import { PortalAppointments } from './PortalAppointments'
 
 const REFRESH_MS = 5 * 60_000
 
@@ -50,7 +52,8 @@ export function PortalHome({ api, connection, email, onLeft }: { api: PortalApi;
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-4 py-6">
       <h1 className="text-2xl font-semibold text-slate-900">Merhaba {data.clientName.split(' ')[0]}</h1>
-      <Appointments data={data} />
+      <PushCard api={api} />
+      <PortalAppointments api={api} connectionId={connection.id} data={data} onChange={load} />
       <Plans data={data} />
       <Weight data={data} onSave={(kg) => api.addWeight(connection.id, kg)} onSaved={load} />
       <Leave api={api} connection={connection} email={email} onLeft={onLeft} />
@@ -58,42 +61,23 @@ export function PortalHome({ api, connection, email, onLeft }: { api: PortalApi;
   )
 }
 
-function Appointments({ data }: { data: PortalData }) {
-  const now = new Date().toISOString()
-  const upcoming = data.appointments.filter((a) => a.endsAt > now && a.status === 'scheduled')
-  const past = data.appointments.filter((a) => !upcoming.includes(a)).reverse()
+/** Bildirim izni henüz sorulmadıysa gösterilir; izin verilmişse cihaz kaydı tazelenir. */
+function PushCard({ api }: { api: PortalApi }) {
+  const [state, setState] = useState(notificationState)
+  useEffect(() => {
+    if (state === 'granted') void enablePush(api.push)
+  }, [api, state])
+  if (state !== 'default') return null
   return (
-    <Card>
-      <CardHeader title="Randevularım" />
-      {upcoming.length === 0 && <EmptyState icon={CalendarDays} title="Yaklaşan randevunuz yok" />}
-      {upcoming.length > 0 && (
-        <ul className="divide-y divide-slate-100">
-          {upcoming.map((a) => (
-            <li key={a.id} className="px-5 py-3">
-              <p className="font-semibold text-slate-900">{formatWeekdayDate(a.startsAt)}</p>
-              <p className="text-sm text-slate-600">
-                {formatTime(a.startsAt)}–{formatTime(a.endsAt)}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
-      {past.length > 0 && (
-        <details className="border-t border-slate-200 px-5 py-3 text-sm">
-          <summary className="cursor-pointer font-medium text-slate-600">Geçmiş randevular ({past.length})</summary>
-          <ul className="mt-2 space-y-1.5">
-            {past.map((a) => (
-              <li key={a.id} className="flex justify-between gap-3 text-slate-600">
-                <span>
-                  {formatWeekdayDate(a.startsAt)} {formatTime(a.startsAt)}
-                </span>
-                <span>{appointmentStatusLabels[a.status]}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </Card>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">
+      <p className="flex items-center gap-2">
+        <Bell aria-hidden className="size-4 shrink-0" />
+        Randevunuz yaklaşınca haber verelim mi?
+      </p>
+      <Button size="sm" variant="primary" onClick={() => void Notification.requestPermission().then(setState)}>
+        Bildirimlere izin ver
+      </Button>
+    </div>
   )
 }
 

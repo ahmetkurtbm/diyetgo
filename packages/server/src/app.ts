@@ -6,11 +6,14 @@ import type { Db } from './db/client'
 import { ApiError, errorHandler, parse } from './errors'
 import { IDENTITY_HEADER, LOCAL_USER, readIdentity } from './identity'
 import { addStarterFoods, deleteOwnerData, ownerIdFor } from './services/account'
+import { bookingSettings, decideRequest, pendingRequests, saveBookingSettings } from './services/booking'
 import { accessOf, inviteClient, planShare, revokeClient, setPlanShare } from './services/client-access'
 import { eraseClient } from './services/erase'
 import { acceptTerms, acceptedTerms, recordEvent } from './services/events'
 import { importBackup } from './services/import'
 import { assertWritable, planFor } from './services/plan'
+import { meetingsOf, setMeeting } from './services/meetings'
+import { createPush, type Push, removeSubscription, saveSubscription, SITE_URL, subscriptionSchema } from './services/push'
 import { snapshot, sync } from './services/sync'
 import { portalRoutes } from './routes/portal'
 
@@ -29,7 +32,7 @@ const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
  * hesabına aittir. Canlıda anahtarın dolu olduğunu `vercel.ts` denetler. `plansOpen` verilmezse
  * abonelik kapalıdır: deneme süresi tutulmaz ve sınır yoktur.
  */
-export function createApp(db: Db, { signingSecret, plansOpen = false }: { signingSecret: string | undefined; plansOpen?: boolean }) {
+export function createApp(db: Db, { signingSecret, plansOpen = false, push = signingSecret ? createPush(signingSecret, SITE_URL) : null }: { signingSecret: string | undefined; plansOpen?: boolean; push?: Push | null }) {
   /** Hesap değiştirilebiliyorsa aktif danışan sınırı; abonelik kapalıysa sınır yoktur. */
   const writableLimit = (authId: string) => (plansOpen ? assertWritable(db, authId) : Promise.resolve(null))
   const app = express()
@@ -55,7 +58,19 @@ export function createApp(db: Db, { signingSecret, plansOpen = false }: { signin
     next()
   })
   // Danışanın uçları diyetisyen hesabından önce gelir: danışana diyetisyen hesabı açılmaz.
-  app.use('/api/portal', portalRoutes(db, writableLimit))
+  app.use('/api/portal', portalRoutes(db, writableLimit, push))
+  // Bildirim ayarı diyetisyen ve danışan için ortaktır; yalnızca kişinin kendi cihazlarını etkiler.
+  app.get('/api/push', (_req, res) => {
+    res.json({ publicKey: push?.publicKey ?? null })
+  })
+  app.post('/api/push', express.json({ limit: '4kb' }), async (req, res) => {
+    await saveSubscription(db, res.locals.user.authId, parse(subscriptionSchema, req.body ?? {}))
+    res.status(204).end()
+  })
+  app.post('/api/push/remove', express.json({ limit: '4kb' }), async (req, res) => {
+    await removeSubscription(db, res.locals.user.authId, parse(z.object({ endpoint: z.string().max(1000) }), req.body ?? {}).endpoint)
+    res.status(204).end()
+  })
   app.use('/api', async (_req, res, next) => {
     const { user } = res.locals
     res.locals.ownerId = await ownerIdFor(db, user)
@@ -111,6 +126,33 @@ export function createApp(db: Db, { signingSecret, plansOpen = false }: { signin
     await setPlanShare(db, res.locals.ownerId, idOf(req), shared)
     res.json(await planShare(db, res.locals.ownerId, idOf(req)))
   })
+  // ---------- İnternetten randevu ve görüntülü görüşme ----------
+  const small = express.json({ limit: '8kb' })
+  app.get('/api/booking', async (_req, res) => {
+    res.json(await bookingSettings(db, res.locals.ownerId))
+  })
+  app.post('/api/booking', small, async (req, res) => {
+    await writableLimit(res.locals.user.authId)
+    res.json(await saveBookingSettings(db, res.locals.ownerId, req.body ?? {}))
+  })
+  app.get('/api/booking/requests', async (_req, res) => {
+    res.json(await pendingRequests(db, res.locals.ownerId))
+  })
+  app.post('/api/booking/requests/:id', small, async (req, res) => {
+    const { accept } = parse(z.object({ accept: z.boolean() }), req.body ?? {})
+    if (accept) await writableLimit(res.locals.user.authId)
+    await decideRequest(db, push, res.locals.ownerId, idOf(req), accept)
+    res.status(204).end()
+  })
+  app.get('/api/meetings', async (_req, res) => {
+    res.json(await meetingsOf(db, res.locals.ownerId))
+  })
+  app.post('/api/meetings/:id', small, async (req, res) => {
+    await writableLimit(res.locals.user.authId)
+    await setMeeting(db, res.locals.ownerId, idOf(req), req.body ?? {})
+    res.status(204).end()
+  })
+
   app.post('/api/foods/starter', async (_req, res) => {
     await writableLimit(res.locals.user.authId)
     res.json(await addStarterFoods(db, res.locals.ownerId))

@@ -32,7 +32,11 @@ describe('migrations', () => {
     )
     expect(tables.rows.map((r) => r.table_name)).toEqual([
       'account_events',
+      'appointment_meetings',
+      'appointment_reminders',
+      'appointment_requests',
       'appointments',
+      'booking_settings',
       'client_access',
       'client_conditions',
       'client_goals',
@@ -46,6 +50,7 @@ describe('migrations', () => {
       'plan_meal_items',
       'plan_meals',
       'plan_shares',
+      'push_subscriptions',
       'recipe_ingredients',
       'record_changes',
       'subscriptions',

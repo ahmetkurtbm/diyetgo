@@ -39,6 +39,8 @@ export default defineConfig(({ mode }) => {
         ],
       },
       workbox: {
+        // Telefon bildirimini gösteren kod (`public/push-handler.js`).
+        importScripts: ['push-handler.js'],
         globPatterns: ['**/*.{js,css,html,svg,png}'],
         // Tek sayfalı uygulama: çevrimdışı açılan her adres index.html'e düşer; API istekleri ve gate'in
         // giriş, çıkış sayfaları hariç.

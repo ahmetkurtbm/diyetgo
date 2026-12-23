@@ -19,9 +19,11 @@ const data: PortalData = {
   mealTypes: seed.mealTypes,
   measurements: [],
   appointments: [
-    { id: 'a1', startsAt: '2099-03-10T07:00:00.000Z', endsAt: '2099-03-10T07:45:00.000Z', status: 'scheduled' },
-    { id: 'a2', startsAt: '2020-03-10T07:00:00.000Z', endsAt: '2020-03-10T07:45:00.000Z', status: 'completed' },
+    { id: 'a1', startsAt: '2099-03-10T07:00:00.000Z', endsAt: '2099-03-10T07:45:00.000Z', status: 'scheduled', meetingUrl: 'https://meet.google.com/abc' },
+    { id: 'a2', startsAt: '2020-03-10T07:00:00.000Z', endsAt: '2020-03-10T07:45:00.000Z', status: 'completed', meetingUrl: null },
   ],
+  canBook: true,
+  requests: [],
 }
 
 const fakeApi = (overrides: Partial<PortalApi> = {}): PortalApi => ({
@@ -30,6 +32,10 @@ const fakeApi = (overrides: Partial<PortalApi> = {}): PortalApi => ({
   accept: async () => ({ id: 'c1' }),
   data: async () => data,
   addWeight: async () => undefined,
+  slots: async () => ({ slots: ['2099-03-11T07:00:00.000Z', '2099-03-11T08:00:00.000Z'] }),
+  requestAppointment: async () => undefined,
+  withdrawRequest: async () => undefined,
+  push: { key: async () => ({ publicKey: null }), subscribe: async () => undefined, unsubscribe: async () => undefined },
   leave: async () => undefined,
   ...overrides,
 })
@@ -53,6 +59,18 @@ describe('danışan ekranı', () => {
     await user.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
     expect(addWeight).toHaveBeenCalledWith('c1', 71.5)
+  })
+
+  it('boş saat seçilip istek gönderilir; görüşme düğmesi erken açılmaz', async () => {
+    const user = userEvent.setup()
+    const requestAppointment = vi.fn(async () => undefined)
+    render(<PortalApp api={fakeApi({ requestAppointment })} path="/danisan" />)
+    expect(await screen.findByText(/katılma düğmesi 15 dakika önce/)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Görüşmeye katıl' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Randevu iste' }))
+    await user.click(await screen.findByRole('button', { name: '11:00' }))
+    await user.click(screen.getByRole('button', { name: 'İstek gönder' }))
+    expect(requestAppointment).toHaveBeenCalledWith('c1', '2099-03-11T08:00:00.000Z')
   })
 
   it('bağlantı kapatılınca boş ekran açıklanır', async () => {

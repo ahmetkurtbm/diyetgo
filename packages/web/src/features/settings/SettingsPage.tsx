@@ -16,19 +16,21 @@ import { applyUpdate, checkForUpdate, subscribeUpdate, updateReady, type UpdateC
 import { downloadBackup } from '../../lib/backup'
 import { saveBlob } from '../../lib/files'
 import { legalDocuments, operator } from '../legal/legal-content'
+import { BookingSection } from './BookingSection'
 import { RemindersSection } from '../reminders/ReminderControls'
 import { formatDate, formatDateTime, formatPrice, today } from '../../lib/format'
 import { parseNumber } from '../../lib/forms'
 import { planState } from '../../lib/plan'
 
 export function SettingsPage() {
-  const { demo } = useRepositories()
+  const { demo, online } = useRepositories()
   return (
     <>
       <PageHeader title="Ayarlar" description={demo ? 'Öğün türlerini yönetin ve demo verilerini sıfırlayın.' : 'Öğün türlerini yönetin.'} />
       <div className="space-y-6">
         <PlanSection />
         <MealTypesSection />
+        {online && <BookingSection online={online} />}
         <RemindersSection />
         <VersionSection />
         <DemoDataSection />

@@ -2,7 +2,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Db } from '../db/client'
-import { clientAccess, clients, mealPlans, planShares } from '../db/schema'
+import { appointmentRequests, clientAccess, clients, mealPlans, planShares } from '../db/schema'
 import { ApiError } from '../errors'
 
 export const INVITE_DAYS = 7
@@ -56,6 +56,7 @@ export async function inviteClient(db: Db, ownerId: string, clientId: string): P
 }
 
 export async function revokeClient(db: Db, ownerId: string, clientId: string): Promise<void> {
+  await db.delete(appointmentRequests).where(and(eq(appointmentRequests.ownerId, ownerId), eq(appointmentRequests.clientId, clientId)))
   await db
     .update(clientAccess)
     .set({ tokenHash: null, tokenExpiresAt: null, revokedAt: sql`now()`, updatedAt: sql`now()` })
