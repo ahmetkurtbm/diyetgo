@@ -117,6 +117,7 @@ export function ConfirmDialog({
   description,
   children,
   confirmLabel,
+  danger = true,
   busy = false,
   onConfirm,
   onCancel,
@@ -126,6 +127,8 @@ export function ConfirmDialog({
   description?: ReactNode
   children?: ReactNode
   confirmLabel: string
+  /** Silme gibi geri alınamayan işler kırmızı onay düğmesi kullanır. */
+  danger?: boolean
   busy?: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -142,7 +145,7 @@ export function ConfirmDialog({
           <Button onClick={onCancel} disabled={busy}>
             Vazgeç
           </Button>
-          <Button variant="danger" onClick={onConfirm} disabled={busy}>
+          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy}>
             {confirmLabel}
           </Button>
         </>

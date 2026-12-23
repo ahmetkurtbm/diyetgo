@@ -1,7 +1,7 @@
 import { isMealTypeNameTaken, mealTypeInputSchema, type MealType } from '@diyetgo/shared'
-import { and, asc, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
-import { mealTypes } from '../db/schema'
+import { mealPlans, mealTypes } from '../db/schema'
 import { ApiError, isRestrictViolation, parse } from '../errors'
 import { byIdAndOwner, checkId, found, lock, now, setArchivedValue, toRecord, trCollate, type Executor, type Tx } from './common'
 
@@ -83,6 +83,13 @@ export function createMealTypeService(db: Db, ownerId: string) {
     /** Bir planda kullanılan öğün türü veritabanındaki `RESTRICT` nedeniyle silinemez. */
     async remove(id: string): Promise<void> {
       await getRow(id)
+      // Haftalık adetler jsonb'dedir, veritabanı bu bağı bilmez.
+      const [quota] = await db
+        .select({ id: mealPlans.id })
+        .from(mealPlans)
+        .where(and(eq(mealPlans.ownerId, ownerId), sql`${mealPlans.weeklyQuotas} @> ${JSON.stringify([{ mealTypeId: id }])}::jsonb`))
+        .limit(1)
+      if (quota) throw new ApiError('restricted', 'Bu öğün türü bir planda kullanılıyor. Silmek yerine arşivleyin.')
       try {
         await db.delete(mealTypes).where(byIdAndOwner(mealTypes, id, ownerId))
       } catch (error) {

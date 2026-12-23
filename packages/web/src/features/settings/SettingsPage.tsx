@@ -1,6 +1,7 @@
 import type { MealType } from '@diyetgo/shared'
-import { Archive, ArchiveRestore, CheckCircle2, Download, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, UserX, Utensils } from 'lucide-react'
+import { Archive, ArchiveRestore, CheckCircle2, Download, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, Utensils } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useAccount } from '../../components/layout/account-context'
 import { useRepositories, useRepositoryQuery } from '../../data/context'
 import { Button } from '../../components/ui/Button'
 import { ConfirmDialog } from '../../components/ui/Dialog'
@@ -26,7 +27,8 @@ export function SettingsPage() {
         <RemindersSection />
         <VersionSection />
         <DemoDataSection />
-        {!demo && <AccountSection />}
+        <ImportSection />
+        <DeleteDataSection />
       </div>
     </>
   )
@@ -342,39 +344,24 @@ function DemoDataSection() {
   )
 }
 
-/**
- * Hesap silme (yalnızca API modu): parola istenir; diyetisyenin tüm kayıtları ve hesabı kalıcı olarak
- * silinir. Oturum istemcisi demo paketine girmesin diye yalnızca bu işlemde yüklenir.
- */
-function AccountSection() {
-  const [confirming, setConfirming] = useState(false)
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string>()
+/** Demo uygulamasından alınan yedeği hesaba ekler (yalnızca API modu). */
+function ImportSection() {
+  const { account } = useRepositories()
+  const toast = useToast()
+  const [file, setFile] = useState<{ name: string; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  if (!account) return null
+  const controls = account
 
-  function close() {
-    setConfirming(false)
-    setPassword('')
-    setError(undefined)
-  }
-
-  async function remove() {
-    if (password === '') return setError('Parolanızı girin')
+  async function run() {
+    if (!file) return
     setBusy(true)
     try {
-      const { authClient, authErrorMessage } = await import('../../data/api/auth-client')
-      const result = await authClient.deleteUser({ password })
-      if (result.error) return setError(authErrorMessage(result.error))
-      // Hesap silindi: bu tarayıcıda kalan Diyetgo ayarları (diyetisyen adı, tercihler, hatırlatma kayıtları) da temizlenir.
-      try {
-        clearDemoStorage(localStorage)
-      } catch {
-        // Temizlenemese de hesap silinmiştir.
-      }
-      window.location.assign('/')
-    } catch {
-      // Ağ hatası veya kod parçası yüklenemedi: düğme takılı kalmasın, kullanıcı bilgilendirilsin.
-      setError('İşlem tamamlanamadı. Bağlantınızı kontrol edip tekrar deneyin.')
+      const { added, existing } = await controls.importBackup(file.text)
+      toast.success(added === 0 ? 'Yedekteki kayıtların hepsi hesabınızda zaten var.' : `${added} kayıt eklendi${existing ? `, ${existing} kayıt zaten vardı` : ''}.`)
+      setFile(null)
+    } catch (error) {
+      toast.error(errorMessage(error))
     } finally {
       setBusy(false)
     }
@@ -383,25 +370,98 @@ function AccountSection() {
   return (
     <Card>
       <CardHeader
-        title="Hesabı sil"
-        description="Hesabınız ve tüm danışan, ölçüm, plan, randevu, besin ve tarif kayıtlarınız kalıcı olarak silinir. Bu işlem geri alınamaz."
+        title="Yedekten aktar"
+        description="Daha önce bu uygulamadan aldığınız yedek dosyasını hesabınıza ekleyin. Hesabınızdaki kayıtlar silinmez veya değişmez."
+        actions={
+          <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-md border border-slate-300 bg-surface px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 pointer-coarse:h-11">
+            <Upload aria-hidden className="size-4" />
+            Yedek dosyası seç
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              onChange={async (e) => {
+                const chosen = e.target.files?.[0]
+                e.target.value = ''
+                if (chosen) setFile({ name: chosen.name, text: await chosen.text() })
+              }}
+            />
+          </label>
+        }
+      />
+      <ConfirmDialog
+        open={file !== null}
+        busy={busy}
+        title="Yedek hesabınıza eklensin mi?"
+        description={`"${file?.name ?? ''}" dosyasındaki, hesabınızda bulunmayan kayıtlar eklenir.`}
+        confirmLabel="Ekle"
+        danger={false}
+        onCancel={() => setFile(null)}
+        onConfirm={() => void run()}
+      />
+    </Card>
+  )
+}
+
+/** Hesaptaki tüm verilerin silinmesi (yalnızca API modu). Giriş hesabının kendisi auth'tadır, burada silinmez. */
+function DeleteDataSection() {
+  const { account } = useRepositories()
+  const signedIn = useAccount()
+  const [confirming, setConfirming] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  if (!account || !signedIn) return null
+  const { email, signOut } = signedIn
+  const controls = account
+
+  function close() {
+    setConfirming(false)
+    setTyped('')
+    setError(undefined)
+  }
+
+  async function remove() {
+    if (typed.trim().toLowerCase() !== email.toLowerCase()) return setError('E-posta adresinizi aynen yazın')
+    setBusy(true)
+    try {
+      await controls.remove()
+      // Bu tarayıcıda kalan Diyetgo ayarları (diyetisyen adı, tercihler, hatırlatma kayıtları) da temizlenir.
+      try {
+        clearDemoStorage(localStorage)
+      } catch {
+        // Temizlenemese de kayıtlar silinmiştir.
+      }
+      if (signOut) signOut()
+      else window.location.assign('/')
+    } catch (reason) {
+      setError(errorMessage(reason))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Verilerimi sil"
+        description="Tüm danışan, ölçüm, plan, randevu, besin ve tarif kayıtlarınız kalıcı olarak silinir. Bu işlem geri alınamaz. Giriş hesabınız açık kalır."
         actions={
           <Button variant="danger" size="sm" onClick={() => setConfirming(true)}>
-            <UserX aria-hidden className="size-4" />
-            Hesabımı sil
+            <Trash2 aria-hidden className="size-4" />
+            Verilerimi sil
           </Button>
         }
       />
       <ConfirmDialog
         open={confirming}
-        title="Hesabınız silinsin mi?"
-        description="Tüm kayıtlarınız kalıcı olarak silinir ve geri alınamaz. Onaylamak için parolanızı girin."
-        confirmLabel="Hesabı kalıcı olarak sil"
+        title="Tüm verileriniz silinsin mi?"
+        description={`Bu işlem geri alınamaz. Onaylamak için e-posta adresinizi yazın: ${email}`}
+        confirmLabel="Kalıcı olarak sil"
         busy={busy}
         onCancel={close}
         onConfirm={() => void remove()}
       >
-        <TextField label="Parola" type="password" autoComplete="current-password" value={password} error={error} onChange={(e) => setPassword(e.target.value)} />
+        <TextField label="E-posta adresiniz" type="email" autoComplete="off" value={typed} error={error} onChange={(e) => setTyped(e.target.value)} />
       </ConfirmDialog>
     </Card>
   )

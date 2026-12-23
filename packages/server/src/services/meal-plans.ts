@@ -9,6 +9,7 @@ import {
   LIMITS,
   copyMealsInputSchema,
   isMealSlotValid,
+  mealCopyIssue,
   mealCopySlots,
   mealPlanInputSchema,
   mealsOutsidePlan,
@@ -28,7 +29,7 @@ import { z } from 'zod'
 import type { Db } from '../db/client'
 import { foods, mealPlans, mealTypes, planMealItems, planMeals } from '../db/schema'
 import { ApiError, parse } from '../errors'
-import { byIdAndOwner, checkId, found, isValidId, now, pageOf, requireActiveClient, setArchivedValue, toRecord, trCollate, type Executor, type Page } from './common'
+import { byIdAndOwner, checkId, found, isValidId, lock, now, pageOf, requireActiveClient, setArchivedValue, toRecord, trCollate, type Executor, type Page, type Tx } from './common'
 
 export type MealPlanDetail = { plan: MealPlan; meals: PlanMeal[]; items: PlanMealItem[] }
 
@@ -60,6 +61,9 @@ async function getItemRow(db: Executor, ownerId: string, id: string) {
     .where(and(eq(planMealItems.id, id), eq(mealPlans.ownerId, ownerId)))
   return found(row, 'Öğün içeriği').item
 }
+
+/** Plan süresi değişirken aynı anda eklenen öğün, planın dışında kalmasın diye bu işlemler sıraya girer. */
+const lockPlan = (tx: Tx, planId: string) => lock(tx, `meal_plans:${planId}`)
 
 async function touchPlan(db: Executor, planId: string) {
   await db.update(mealPlans).set({ updatedAt: now }).where(eq(mealPlans.id, planId))
@@ -163,6 +167,7 @@ export function createMealPlanService(db: Db, ownerId: string) {
     async update(id: string, input: unknown): Promise<MealPlan> {
       const values = parse(mealPlanInputSchema, input)
       return db.transaction(async (tx) => {
+        await lockPlan(tx, id)
         const plan = await getPlanRow(tx, ownerId, id)
         if (values.clientId !== plan.clientId) await requireActiveClient(tx, ownerId, values.clientId, 'plan')
         await checkQuotaMealTypes(tx, ownerId, values)
@@ -244,6 +249,7 @@ export function createMealPlanService(db: Db, ownerId: string) {
     async copyMeals(id: string, input: unknown): Promise<CopyMealsResult> {
       const values = parse(copyMealsInputSchema, input)
       return db.transaction(async (tx) => {
+        await lockPlan(tx, id)
         const plan = await getPlanRow(tx, ownerId, id)
         const existing = await tx.select().from(planMeals).where(eq(planMeals.mealPlanId, id))
         const mealIds = [...new Set(values.mealIds)]
@@ -254,6 +260,8 @@ export function createMealPlanService(db: Db, ownerId: string) {
         const types = typeIds.length === 0 ? [] : await tx.select().from(mealTypes).where(and(eq(mealTypes.ownerId, ownerId), inArray(mealTypes.id, typeIds)))
         if (types.length !== typeIds.length) throw new ApiError('not_found', 'Öğün türü bulunamadı.')
         const sourceItems = await tx.select().from(planMealItems).where(inArray(planMealItems.planMealId, mealIds)).orderBy(asc(planMealItems.sortOrder))
+        const issue = mealCopyIssue(slots, sourceItems)
+        if (issue) throw new ApiError('validation', `${issue}.`)
         // Arşivlenmiş besin yeni öğüne eklenemez (bkz. `addItem`); kopyada atlanır ve sayısı bildirilir.
         const foodIds = [...new Set(sourceItems.map((i) => i.foodId))]
         const foodRows = foodIds.length === 0 ? [] : await tx.select().from(foods).where(inArray(foods.id, foodIds))
@@ -301,6 +309,7 @@ export function createMealPlanService(db: Db, ownerId: string) {
     async addMeal(input: unknown): Promise<PlanMeal> {
       const values = parse(planMealInputSchema, input)
       return db.transaction(async (tx) => {
+        await lockPlan(tx, values.mealPlanId)
         await checkMeal(tx, ownerId, values, null)
         const [row] = await tx.insert(planMeals).values(values).returning()
         await touchPlan(tx, values.mealPlanId)
@@ -312,6 +321,7 @@ export function createMealPlanService(db: Db, ownerId: string) {
       const values = parse(planMealInputSchema, input)
       return db.transaction(async (tx) => {
         const meal = await getMealRow(tx, ownerId, id)
+        await lockPlan(tx, values.mealPlanId)
         await checkMeal(tx, ownerId, values, id, meal.mealTypeId)
         const [row] = await tx
           .update(planMeals)

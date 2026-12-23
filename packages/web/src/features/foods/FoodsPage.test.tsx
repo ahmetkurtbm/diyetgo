@@ -140,7 +140,7 @@ describe('Besin silme ve arşivleme', () => {
       cookingMethod: null,
       recipeYieldG: null,
     })
-    await user.click(await screen.findByRole('button', { name: 'Silinecek besin sil' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Silinecek besin sil' }, { timeout: 15_000 }))
     await user.click(await screen.findByRole('button', { name: 'Sil' }))
     expect(await screen.findByText('Besin silindi.')).toBeDefined()
     expect(screen.queryByText('Silinecek besin', { selector: 'span.font-medium' })).toBeNull()

@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { migrationsFolder } from '../db/client'
+import { migrationsFolder } from '../db/migrations'
 import { db } from './db'
 import { assertTestDatabaseUrl } from './test-database'
 
@@ -31,7 +31,6 @@ describe('migrations', () => {
       sql`select table_name from information_schema.tables where table_schema = 'public' order by table_name`,
     )
     expect(tables.rows.map((r) => r.table_name)).toEqual([
-      'accounts',
       'appointments',
       'client_conditions',
       'client_goals',
@@ -45,9 +44,7 @@ describe('migrations', () => {
       'plan_meal_items',
       'plan_meals',
       'recipe_ingredients',
-      'sessions',
       'users',
-      'verifications',
     ])
   })
 })

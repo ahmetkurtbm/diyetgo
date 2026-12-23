@@ -1,41 +1,37 @@
-/** Testlerde oturum açmış diyetisyen: hesap Better Auth ile oluşturulur, istekler oturum çereziyle gider. */
+/** Testlerde giriş yapmış diyetisyen: istekler gate'in imzaladığı kimlikle gider. */
 import { randomUUID } from 'node:crypto'
+import { SignJWT } from 'jose'
 import request from 'supertest'
 import { createApp } from '../app'
-import { createAuth } from '../auth'
+import { IDENTITY_HEADER, type GateUser } from '../identity'
+import { ownerIdFor } from '../services/account'
 import { db } from './db'
 
-export const TEST_ORIGIN = 'http://localhost:5173'
-export const TEST_PASSWORD = 'test-parola-12345'
+export const TEST_SECRET = 'diyetgo-test-secret-0123456789abcdefghij'
+export const app = createApp(db, { signingSecret: TEST_SECRET })
 
-export const auth = createAuth(db, { baseURL: TEST_ORIGIN, secret: 'diyetgo-test-secret-0123456789abcdefghij' })
-export const app = createApp(db, auth, { trustedOrigins: [TEST_ORIGIN] })
+/** gate'in kimlik başlığı; `claims` ile bozuk kimlikler denenir. */
+export function sign(user: GateUser | null, { secret = TEST_SECRET, issuer = 'gate', audience = 'api', age = 0 } = {}) {
+  const issuedAt = Math.floor(Date.now() / 1000) - age
+  const jwt = new SignJWT(user ? { name: user.name, email: user.email } : {}).setProtectedHeader({ alg: 'HS256' })
+  if (user) jwt.setSubject(user.authId)
+  return jwt.setIssuer(issuer).setAudience(audience).setIssuedAt(issuedAt).setExpirationTime(issuedAt + 60).sign(new TextEncoder().encode(secret))
+}
 
-/** Oturum çereziyle (veya çerezsiz) istek gönderen supertest sarmalayıcısı. */
-export function client(cookie?: string) {
-  const withCookie = (test: request.Test) => (cookie ? test.set('Cookie', cookie) : test)
+/** Kimlikle (veya kimliksiz) istek gönderen supertest sarmalayıcısı. */
+export function client(identity?: string) {
+  const withIdentity = (test: request.Test) => (identity ? test.set(IDENTITY_HEADER, identity) : test)
   return {
-    get: (url: string) => withCookie(request(app).get(url)),
-    post: (url: string) => withCookie(request(app).post(url)),
-    put: (url: string) => withCookie(request(app).put(url)),
-    delete: (url: string) => withCookie(request(app).delete(url)),
+    get: (url: string) => withIdentity(request(app).get(url)),
+    post: (url: string) => withIdentity(request(app).post(url)),
+    put: (url: string) => withIdentity(request(app).put(url)),
+    delete: (url: string) => withIdentity(request(app).delete(url)),
   }
 }
 
-/** `Set-Cookie` başlıklarını istekte kullanılacak `Cookie` başlığına çevirir. */
-export function cookieFrom(headers: Headers): string {
-  return headers
-    .getSetCookie()
-    .map((c) => c.split(';')[0])
-    .join('; ')
-}
-
-/** Yeni bir diyetisyen hesabı açar; oturum çerezini ve bu çerezle çalışan istemciyi döndürür. */
+/** İlk kez giriş yapan yeni bir diyetisyen. */
 export async function signUp(name = 'Test Diyetisyen') {
-  const email = `${randomUUID()}@example.com`
-  const response = await auth.api.signUpEmail({ body: { name, email, password: TEST_PASSWORD }, asResponse: true })
-  if (!response.ok) throw new Error(`Test hesabı açılamadı: ${response.status}`)
-  const { user } = (await response.json()) as { user: { id: string } }
-  const cookie = cookieFrom(response.headers)
-  return { userId: user.id, email, cookie, http: client(cookie) }
+  const user = { authId: randomUUID(), name, email: `${randomUUID()}@example.com` }
+  const identity = await sign(user)
+  return { user, userId: await ownerIdFor(db, user), identity, http: client(identity) }
 }

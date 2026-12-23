@@ -12,13 +12,14 @@ type Props = { open: boolean; client?: Client; onClose: () => void; onSaved?: (c
 
 export function ClientFormDialog({ open, client, onClose, onSaved }: Props) {
   const formId = useId()
+  const isDemo = useRepositories().mode === 'demo'
   const [busy, setBusy] = useState(false)
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title={client ? 'Danışanı düzenle' : 'Yeni danışan'}
-      description="Demo modunda gerçek kişisel veya sağlık verisi girmeyin."
+      description={isDemo ? 'Demo modunda gerçek kişisel veya sağlık verisi girmeyin.' : undefined}
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>

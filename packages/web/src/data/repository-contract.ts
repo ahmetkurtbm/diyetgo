@@ -172,6 +172,12 @@ export function describeRepositoryContract(name: string, setup: () => Promise<Re
         await repos.mealPlans.addMeal({ mealPlanId: plan.id, dayNumber: 2, mealTypeId: type.id, time: null, notes: null })
         await expectError(repos.mealTypes.remove(type.id), 'restricted')
       })
+
+      it('haftalık adedi girilmiş öğün türü, öğünü olmasa da silinemez', async () => {
+        const type = await repos.mealTypes.create({ name: 'Kotalı öğün', sortOrder: 9 })
+        await createPlan({ kind: 'options', weeklyQuotas: [{ mealTypeId: type.id, perWeek: 3 }] })
+        await expectError(repos.mealTypes.remove(type.id), 'restricted')
+      })
     })
 
     describe('tarifler', () => {
@@ -363,6 +369,16 @@ export function describeRepositoryContract(name: string, setup: () => Promise<Re
         await repos.mealPlans.addItem({ planMealId: full.id, foodId: keep.id, quantity: 5, sortOrder: LIMITS.sortOrder, notes: null })
         await expectError(repos.mealPlans.copyMeals(plan.id, { mealIds: [source.id], targets: [{ dayNumber: 3, mealTypeId: null }] }), 'validation')
         expect((await repos.mealPlans.get(plan.id)).items.filter((i) => i.planMealId === full.id)).toHaveLength(1)
+      })
+
+      it('tek seferde çok fazla öğün kopyalanamaz', async () => {
+        const { plan, mealType } = await createPlan({ endDate: null })
+        const types = [mealType, await repos.mealTypes.create({ name: 'İkinci', sortOrder: 8 }), await repos.mealTypes.create({ name: 'Üçüncü', sortOrder: 9 })]
+        const meals = []
+        for (const type of types) meals.push(await repos.mealPlans.addMeal({ mealPlanId: plan.id, dayNumber: 1, mealTypeId: type.id, time: null, notes: null }))
+        const targets = Array.from({ length: LIMITS.planDays }, (_, day) => ({ dayNumber: day + 1, mealTypeId: null }))
+        await expectError(repos.mealPlans.copyMeals(plan.id, { mealIds: meals.map((m) => m.id), targets }), 'validation')
+        expect((await repos.mealPlans.get(plan.id)).meals).toHaveLength(3)
       })
 
       it('öğün silinince içerikleri, plan silinince öğünleri silinir', async () => {

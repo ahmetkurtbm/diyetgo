@@ -9,8 +9,8 @@
  *   hedef kısmi unique index ile de korunur.
  * - Her diyetisyen yalnızca kendi kayıtlarını görür: üst düzey tablolarda `owner_id` vardır ve
  *   servisler her sorguyu buna göre süzer. Plan öğünleri ve içerikleri planın sahibine bağlıdır.
- * - Kimlik doğrulama tabloları (`users`, `sessions`, `accounts`, `verifications`) Better Auth'un
- *   beklediği alanlardır; Better Auth bunlara Drizzle adaptörüyle erişir.
+ * - Giriş ve parola burada tutulmaz; onlar auth projesindedir. `users` yalnızca auth'taki hesabı
+ *   buradaki kayıtlara bağlar.
  */
 import type { WeeklyQuota } from '@diyetgo/shared'
 import { sql } from 'drizzle-orm'
@@ -47,70 +47,16 @@ export const goalMethodEnum = pgEnum('goal_method', ['manual', 'mifflin_st_jeor'
 export const mealPlanKindEnum = pgEnum('meal_plan_kind', ['daily', 'options', 'text'])
 export const cookingMethodEnum = pgEnum('cooking_method', ['raw', 'boiled', 'steamed', 'grilled', 'baked', 'sauteed', 'stewed', 'fried'])
 
-// ---------- Kimlik doğrulama (Better Auth) ----------
+// ---------- Diyetisyen hesapları ----------
 
 export const users = pgTable('users', {
   id: id(),
+  /** auth'taki hesabın kimliği (gate'in imzaladığı `sub`). */
+  authId: text('auth_id').notNull().unique(),
   name: text('name').notNull(),
-  email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').notNull().default(false),
-  image: text('image'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  email: text('email').notNull(),
+  ...stamps(),
 })
-
-export const sessions = pgTable(
-  'sessions',
-  {
-    id: id(),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    token: text('token').notNull().unique(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-    ipAddress: text('ip_address'),
-    userAgent: text('user_agent'),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-  },
-  (t) => [index('sessions_user_id_idx').on(t.userId)],
-)
-
-export const accounts = pgTable(
-  'accounts',
-  {
-    id: id(),
-    accountId: text('account_id').notNull(),
-    providerId: text('provider_id').notNull(),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    accessToken: text('access_token'),
-    refreshToken: text('refresh_token'),
-    idToken: text('id_token'),
-    accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
-    refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
-    scope: text('scope'),
-    /** Better Auth'un ürettiği parola özeti (scrypt); düz parola saklanmaz. */
-    password: text('password'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [index('accounts_user_id_idx').on(t.userId)],
-)
-
-export const verifications = pgTable(
-  'verifications',
-  {
-    id: id(),
-    identifier: text('identifier').notNull(),
-    value: text('value').notNull(),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [index('verifications_identifier_idx').on(t.identifier)],
-)
 
 /** Kaydın sahibi olan diyetisyen. Hesap, kayıtları varken silinemez. */
 const ownerId = () =>

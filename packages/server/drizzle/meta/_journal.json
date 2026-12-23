@@ -50,6 +50,20 @@
       "when": 1794897206546,
       "tag": "0006_free_text_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798024846920,
+      "tag": "0007_gate_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798024854623,
+      "tag": "0008_drop_local_auth",
+      "breakpoints": true
     }
   ]
 }

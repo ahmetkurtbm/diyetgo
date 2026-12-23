@@ -1,9 +1,8 @@
-/**
- * Hesap silme: diyetisyenin tüm kayıtları tek işlemde silinir, ardından Better Auth kullanıcıyı,
- * oturumlarını ve parola kaydını siler (bkz. `auth.ts`, `user.deleteUser`). Geri alınamaz.
- */
+/** Diyetisyen hesabı: ilk girişte açılır, istenirse tüm kayıtlarıyla silinir. */
 import { eq, inArray, sql } from 'drizzle-orm'
 import type { Db } from '../db/client'
+import type { GateUser } from '../identity'
+import { insertDefaultMealTypes } from './meal-types'
 import {
   appointments,
   clientConditions,
@@ -19,14 +18,34 @@ import {
   users,
 } from '../db/schema'
 
+/** auth hesabının buradaki kimliği. İlk girişte hesap, varsayılan öğün türleriyle birlikte açılır. */
+export async function ownerIdFor(db: Db, { authId, name, email }: GateUser): Promise<string> {
+  const find = async () => (await db.select().from(users).where(eq(users.authId, authId)))[0]
+  const existing = await find()
+  if (existing) {
+    if (existing.name !== name || existing.email !== email) {
+      await db.update(users).set({ name, email, updatedAt: sql`now()` }).where(eq(users.id, existing.id))
+    }
+    return existing.id
+  }
+  const created = await db.transaction(async (tx) => {
+    const [row] = await tx.insert(users).values({ authId, name, email }).onConflictDoNothing().returning({ id: users.id })
+    if (row) await insertDefaultMealTypes(tx, row.id)
+    return row
+  })
+  // Uygulama açılışta aynı anda birkaç istek gönderir; hesabı onlardan biri açmış olabilir.
+  const id = created?.id ?? (await find())?.id
+  if (!id) throw new Error('Hesap açılamadı.')
+  return id
+}
+
 /**
  * Silme sırası `RESTRICT` bağlarına göredir: önce planlar (öğün ve içerikleri `CASCADE` ile gider) ve
  * danışana bağlı kayıtlar, sonra tarif malzemeleri, besin, öğün türü, danışanlar ve en son kullanıcı.
  *
  * Her şey tek işlemdedir: kullanıcı satırı en başta kilitlenir (aynı anda kayıt ekleyen istekler
- * bekler, `owner_id` bağı satır kilidi ister) ve kullanıcı satırı aynı işlemde silinir; oturumlar ve
- * parola kaydı `CASCADE` ile gider. Böylece silme ya tamamen olur ya hiç olmaz; veri gidip hesap
- * kilitli kalamaz. Better Auth'un sonraki silme adımları artık silinecek bir şey bulamaz.
+ * bekler, `owner_id` bağı satır kilidi ister) ve kullanıcı satırı aynı işlemde silinir. Böylece silme
+ * ya tamamen olur ya hiç olmaz. auth'taki hesap durur; yeniden girilirse burada boş bir hesap açılır.
  */
 export async function deleteOwnerData(db: Db, ownerId: string): Promise<void> {
   await db.transaction(async (tx) => {

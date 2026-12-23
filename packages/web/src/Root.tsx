@@ -4,7 +4,7 @@ import type { DataSource } from './data'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
 import { StartupErrorPage } from './features/startup/StartupErrorPage'
 
-// Oturum yalnızca API modunda gerekir; kimlik doğrulama kodu demo paketine girmez.
+// Oturum yalnızca API modunda gerekir.
 const AuthGate = lazy(() => import('./features/auth/AuthGate'))
 
 /** Veri kaynağına göre uygulamayı açar: başlatma hatası, demo modu veya oturumlu API modu. */
@@ -24,14 +24,14 @@ export function Root({ source }: { source: DataSource }) {
       />
     )
   }
-  const { demo } = source.repositories
+  const { demo, account } = source.repositories
   const app = <App repositories={source.repositories} />
   const content =
-    source.repositories.mode !== 'api' ? (
+    account === null ? (
       app
     ) : (
       <Suspense fallback={null}>
-        <AuthGate>{app}</AuthGate>
+        <AuthGate controls={account}>{app}</AuthGate>
       </Suspense>
     )
   return (

@@ -6,11 +6,15 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  const isDemo = (process.env.VITE_DATA_MODE ?? loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_').VITE_DATA_MODE ?? 'demo') === 'demo'
+  const description = `Diyetisyenler için danışan, beslenme planı ve randevu yönetimi${isDemo ? ' (demo)' : ''}.`
+  return {
   define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     react(),
     tailwindcss(),
+    { name: 'diyetgo-description', transformIndexHtml: (html: string) => html.replace('%DESCRIPTION%', description) },
     // Ana ekrana eklenebilen uygulama (PWA). Service worker yalnızca derlenmiş uygulamada çalışır;
     // uygulama dosyalarını önbelleğe alır, veriyi (localStorage veya API) önbelleğe almaz.
     VitePWA({
@@ -19,7 +23,7 @@ export default defineConfig(({ mode }) => ({
       manifest: {
         name: 'Diyetgo',
         short_name: 'Diyetgo',
-        description: 'Diyetisyenler için danışan, beslenme planı ve randevu yönetimi (demo).',
+        description,
         lang: 'tr',
         start_url: '/',
         scope: '/',
@@ -34,9 +38,10 @@ export default defineConfig(({ mode }) => ({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png}'],
-        // Tek sayfalı uygulama: çevrimdışı açılan her adres index.html'e düşer; API istekleri hariç.
+        // Tek sayfalı uygulama: çevrimdışı açılan her adres index.html'e düşer; API istekleri ve gate'in
+        // giriş, çıkış sayfaları hariç.
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/(api|gate)(\/|$)/],
       },
     }),
   ],
@@ -51,4 +56,5 @@ export default defineConfig(({ mode }) => ({
     // Besin listesi 200'ü aşkın satır çizer; happy-dom'da varsayılan 5 sn yetmeyebilir.
     testTimeout: 20_000,
   },
-}))
+}
+})

@@ -10,13 +10,16 @@ import { and, asc, countDistinct, eq, ilike, inArray, isNull, or } from 'drizzle
 import type { Db } from '../db/client'
 import { foods, planMealItems, planMeals, recipeIngredients } from '../db/schema'
 import { ApiError, isRestrictViolation, parse } from '../errors'
-import { byIdAndOwner, checkId, escapeLike, found, isValidId, now, pageOf, setArchivedValue, toRecord, trCollate, type Executor, type Page } from './common'
+import { byIdAndOwner, checkId, escapeLike, found, isValidId, lock, now, pageOf, setArchivedValue, toRecord, trCollate, type Executor, type Page, type Tx } from './common'
 
 export function createFoodService(db: Db, ownerId: string) {
   async function getRow(id: string, executor: Executor = db) {
     checkId(id, 'Besin')
     return found((await executor.select().from(foods).where(byIdAndOwner(foods, id, ownerId)))[0], 'Besin')
   }
+
+  /** Tarif kuralları birden çok kaydı okuyup yazar; eşzamanlı iki kayıt malzemeleri ikiye katlamasın. */
+  const lockRecipes = (tx: Tx) => lock(tx, `recipes:${ownerId}`)
 
   return {
     async list({ includeArchived = false, search, ...page }: { includeArchived?: boolean; search?: string } & Page = {}): Promise<Food[]> {
@@ -54,6 +57,7 @@ export function createFoodService(db: Db, ownerId: string) {
     async update(id: string, input: unknown): Promise<Food> {
       const values = parse(foodInputSchema, input)
       return db.transaction(async (tx) => {
+        await lockRecipes(tx)
         const existing = await getRow(id, tx)
         const issue = foodKindChangeIssue(existing.recipeYieldG !== null, values.recipeYieldG !== null, {
           hasIngredients: (await tx.select({ id: recipeIngredients.id }).from(recipeIngredients).where(eq(recipeIngredients.recipeId, id)).limit(1)).length > 0,
@@ -107,6 +111,7 @@ export function createFoodService(db: Db, ownerId: string) {
     async setIngredients(recipeId: string, input: unknown): Promise<RecipeIngredient[]> {
       const items = parse(recipeIngredientsInputSchema, input)
       return db.transaction(async (tx) => {
+        await lockRecipes(tx)
         const recipe = await getRow(recipeId, tx)
         if (recipe.recipeYieldG === null) throw new ApiError('validation', 'Malzeme yalnızca tariflere eklenebilir.')
         const current = new Set((await tx.select({ foodId: recipeIngredients.foodId }).from(recipeIngredients).where(eq(recipeIngredients.recipeId, recipeId))).map((r) => r.foodId))

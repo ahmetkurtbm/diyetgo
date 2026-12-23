@@ -23,6 +23,7 @@ import {
   goalPeriodsOverlap,
   isMealSlotValid,
   LIMITS,
+  mealCopyIssue,
   mealCopySlots,
   isMealTypeNameTaken,
   mealPlanInputSchema,
@@ -187,6 +188,7 @@ export function createDemoRepositories(
 
   return {
     mode: 'demo',
+    account: null,
     subscribe: (listener) => store.subscribe(listener),
 
     clients: {
@@ -358,7 +360,7 @@ export function createDemoRepositories(
       remove: (id) =>
         mutate((data) => {
           find(data.mealTypes, id, 'Öğün türü')
-          if (data.planMeals.some((m) => m.mealTypeId === id)) {
+          if (data.planMeals.some((m) => m.mealTypeId === id) || data.mealPlans.some((p) => p.weeklyQuotas.some((q) => q.mealTypeId === id))) {
             throw new RepositoryError('restricted', 'Bu öğün türü bir planda kullanılıyor. Silmek yerine arşivleyin.')
           }
           removeWhere(data.mealTypes, (t) => t.id === id)
@@ -456,7 +458,10 @@ export function createDemoRepositories(
             return meal
           })
           const result: CopyMealsResult = { meals: 0, items: 0, skipped: 0 }
-          for (const { source, dayNumber, mealTypeId } of mealCopySlots(sources, parsed.targets)) {
+          const slots = mealCopySlots(sources, parsed.targets)
+          const issue = mealCopyIssue(slots, data.planMealItems)
+          if (issue) throw new RepositoryError('validation', `${issue}.`)
+          for (const { source, dayNumber, mealTypeId } of slots) {
             if (!isMealSlotValid(plan, dayNumber)) {
               const message = plan.kind === 'options' ? 'Geçersiz seçenek numarası' : 'Gün plan süresinin dışında'
               throw new RepositoryError('validation', `${message}.`, { fieldErrors: { dayNumber: message } })

@@ -1,6 +1,6 @@
 /** Sözleşme testlerinin kapsamadığı, yalnızca HTTP API'ye özgü davranışlar. */
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { clients, mealPlans, mealTypes } from '../db/schema'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clients, foods, mealPlans, mealTypes, recipeIngredients } from '../db/schema'
 import { db, resetDatabase } from '../test/db'
 import { signUp, type client } from '../test/session'
 
@@ -17,15 +17,6 @@ async function createClientRow() {
   const [row] = await db.insert(clients).values({ ownerId, firstName: 'Eşzamanlı', lastName: 'Test' }).returning()
   return row!
 }
-
-describe('yerel erişim', () => {
-  it('yerel olmayan Host başlığıyla gelen istekleri reddeder (DNS rebinding)', async () => {
-    const res = await http.get('/api/clients').set('Host', 'evil.example:3001').expect(403)
-    expect(res.body.error.code).toBe('forbidden')
-    await http.get('/api/health').set('Host', 'localhost:5173').expect(200)
-    await http.get('/api/health').set('Host', '127.0.0.1:3001').expect(200)
-  })
-})
 
 describe('sorgu parametreleri', () => {
   it('geçersiz zaman aralığını ve randevu durumunu reddeder', async () => {
@@ -47,7 +38,36 @@ describe('sorgu parametreleri', () => {
   })
 })
 
+describe('sunucu günlüğü', () => {
+  it('veritabanı hatasında danışan bilgisi yazılmaz', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      // PostgreSQL metinde NUL karakterini kabul etmez.
+      const body = { firstName: 'GizliAd\u0000', lastName: 'GizliSoyad', birthDate: null, sex: null, phone: null, email: null, notes: null }
+      const res = await http.post('/api/clients').send(body)
+      expect(res.status).toBe(500)
+      const written = JSON.stringify(log.mock.calls)
+      expect(written).toContain('22021')
+      expect(written).not.toContain('Gizli')
+    } finally {
+      log.mockRestore()
+    }
+  })
+})
+
 describe('eşzamanlı istekler', () => {
+  it('tarifin malzemeleri eşzamanlı kayıtlarda ikiye katlanmaz', async () => {
+    const food = { baseUnit: 'g' as const, energyKcal: 100, proteinG: 1, carbsG: 1, fatG: 1 }
+    const [oats, recipe] = await db
+      .insert(foods)
+      .values([{ ...food, name: 'Yulaf', ownerId }, { ...food, name: 'Lapa', recipeYieldG: 100, ownerId }])
+      .returning()
+    const body = [{ foodId: oats!.id, quantity: 50 }]
+    const responses = await Promise.all(Array.from({ length: 5 }, () => http.put(`/api/foods/${recipe!.id}/ingredients`).send(body)))
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200])
+    expect(await db.select().from(recipeIngredients)).toHaveLength(1)
+  })
+
   it('aynı saate gelen eşzamanlı randevulardan yalnızca biri kaydedilir', async () => {
     const client = await createClientRow()
     const body = { clientId: client.id, startsAt: '2031-05-12T09:00:00.000Z', endsAt: '2031-05-12T09:30:00.000Z', status: 'scheduled', notes: null }

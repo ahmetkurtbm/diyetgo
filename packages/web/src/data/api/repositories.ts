@@ -1,5 +1,5 @@
 /**
- * Repository arayüzlerinin HTTP API implementasyonu (yerel PostgreSQL modu).
+ * Repository arayüzlerinin HTTP API implementasyonu (PostgreSQL modu).
  *
  * Doğrulama ve bütünlük kuralları sunucuda uygulanır; sunucunun hata yanıtı
  * (`{ error: { code, message, fieldErrors, conflictingIds } }`) aynı kodlarla `RepositoryError`'a çevrilir.
@@ -8,11 +8,9 @@
 import type { ClientGoal, MealPlan } from '@diyetgo/shared'
 import { RepositoryError, type ClientRecordRepository, type MealPlanDetail, type Repositories, type RepositoryErrorCode } from '../repositories'
 
-const ERROR_CODES = new Set<RepositoryErrorCode>(['validation', 'not_found', 'conflict', 'restricted'])
+const ERROR_CODES = new Set<RepositoryErrorCode>(['validation', 'not_found', 'conflict', 'restricted', 'unauthorized'])
 
-/** API 401 döndürdüğünde (oturum düştü) yayınlanır; `AuthGate` giriş ekranına döner. */
-export const UNAUTHORIZED_EVENT = 'diyetgo:unauthorized'
-const UNREACHABLE = "Sunucuya ulaşılamadı. Yerel API'nin çalıştığından emin olun (npm run dev:server)."
+const UNREACHABLE = 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.'
 const TIMEOUT = 'Sunucu zamanında yanıt vermedi. Bağlantınızı kontrol edip tekrar deneyin.'
 /** Yanıt gelmeyen istek sonsuza dek beklemesin; yükleniyor ekranı hata ekranına döner. */
 const REQUEST_TIMEOUT_MS = 15_000
@@ -35,13 +33,14 @@ export function createApiRepositories(
   const fetchFn = options.fetch ?? ((input, init) => fetch(input, init))
   const listeners = new Set<() => void>()
 
-  async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, rawJson?: string): Promise<T> {
+    const json = rawJson ?? (body === undefined ? undefined : JSON.stringify(body))
     let response: Response
     try {
       response = await fetchFn(`${baseUrl}${path}`, {
         method,
-        headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: json === undefined ? undefined : { 'Content-Type': 'application/json' },
+        body: json,
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
     } catch (error) {
@@ -52,7 +51,10 @@ export function createApiRepositories(
       const error = (data as ErrorBody | undefined)?.error
       // Gövdesiz 5xx: API kapalıyken Vite proxy'sinin yanıtı.
       if (error === undefined && response.status >= 500) throw new RepositoryError('storage', UNREACHABLE)
-      if (response.status === 401) options.onUnauthorized?.()
+      if (response.status === 401) {
+        options.onUnauthorized?.()
+        throw new RepositoryError('unauthorized', 'Oturumunuz kapandı. Giriş sayfasına yönlendiriliyorsunuz.')
+      }
       const code = ERROR_CODES.has(error?.code as RepositoryErrorCode) ? (error!.code as RepositoryErrorCode) : 'storage'
       throw new RepositoryError(code, error?.message ?? 'Beklenmeyen bir sunucu hatası oluştu.', {
         fieldErrors: error?.fieldErrors,
@@ -72,6 +74,11 @@ export function createApiRepositories(
   return {
     mode: 'api',
     demo: null,
+    account: {
+      me: () => get('/me'),
+      importBackup: (text) => request('POST', '/import', undefined, text),
+      remove: () => remove('/account'),
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

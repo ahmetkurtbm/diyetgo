@@ -3,7 +3,7 @@
  * Fonksiyonlar saftır; "bugün" gibi değerler çağıran taraftan verilir.
  */
 import { addDays, daysBetween } from './dates'
-import type { Appointment, Client, ClientGoal, Food, MealPlan, MealType, PlanMeal } from './schemas'
+import { LIMITS, type Appointment, type Client, type ClientGoal, type Food, type MealPlan, type MealType, type PlanMeal, type PlanMealItem } from './schemas'
 
 // ---------- Arşivleme ----------
 //
@@ -186,6 +186,14 @@ export function mealCopySlots<T extends Pick<PlanMeal, 'dayNumber' | 'mealTypeId
       })
       .map(({ source, dayNumber, mealTypeId }) => ({ source, dayNumber, mealTypeId })),
   )
+}
+
+/** Tek istekle çok sayıda kayıt oluşturulup veritabanı herkes için yavaşlatılamaz. */
+export function mealCopyIssue(slots: readonly { source: Pick<PlanMeal, 'id'> }[], items: readonly Pick<PlanMealItem, 'planMealId'>[]): string | null {
+  const itemCount = new Map<string, number>()
+  for (const { planMealId } of items) itemCount.set(planMealId, (itemCount.get(planMealId) ?? 0) + 1)
+  const total = slots.reduce((sum, { source }) => sum + (itemCount.get(source.id) ?? 0), 0)
+  return slots.length > LIMITS.copySlots || total > LIMITS.copyItems ? 'Tek seferde bu kadar çok öğün kopyalanamaz. Daha az gün seçin' : null
 }
 
 /** Öğünleri olan planın türü (günlük / seçenekli) değiştirilemez; öğünlerin anlamı değişirdi. */

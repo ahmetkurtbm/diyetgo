@@ -2,6 +2,7 @@
  * API hata modeli. Kodlar web'deki `RepositoryError` kodlarıyla aynıdır; yanıt gövdesi
  * `{ error: { code, message, fieldErrors, conflictingIds } }` biçimindedir.
  */
+import { DrizzleQueryError } from 'drizzle-orm'
 import type { ErrorRequestHandler } from 'express'
 
 export type ApiErrorCode = 'validation' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'restricted' | 'internal'
@@ -66,6 +67,25 @@ export function isRestrictViolation(error: unknown): boolean {
   return code === '23001' || code === '23503'
 }
 
+/**
+ * Beklenmeyen hata yalnızca sunucu günlüğüne yazılır. Drizzle, hata iletisine sorgunun bütün değerlerini
+ * (ad, telefon, ilaç) koyar; bu yüzden veritabanı hatasında yalnızca kod ve kodun yeri yazılır.
+ */
+function logUnexpected(error: unknown) {
+  if (!(error instanceof Error)) return console.error('Beklenmeyen hata')
+  const fromDatabase = error instanceof DrizzleQueryError
+  const cause = (fromDatabase ? error.cause : error) as (Error & { code?: unknown }) | undefined
+  console.error(
+    JSON.stringify({
+      event: 'api.error',
+      name: error.name,
+      code: cause?.code,
+      message: fromDatabase ? undefined : error.message,
+      at: error.stack?.split('\n').filter((line) => /^\s+at .+:\d+:\d+\)?$/.test(line)).map((line) => line.trim()),
+    }),
+  )
+}
+
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   let apiError: ApiError
   if (error instanceof ApiError) {
@@ -80,8 +100,7 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   } else if (isRestrictViolation(error)) {
     apiError = new ApiError('restricted', 'İlişkili kayıtlar nedeniyle bu işlem yapılamadı. Sayfayı yenileyip tekrar deneyin.')
   } else {
-    // Ayrıntılar yalnızca sunucu günlüğüne yazılır; yanıtta sızdırılmaz.
-    console.error(error)
+    logUnexpected(error)
     apiError = new ApiError('internal', 'Beklenmeyen bir hata oluştu.')
   }
   const { code, message, fieldErrors, conflictingIds } = apiError

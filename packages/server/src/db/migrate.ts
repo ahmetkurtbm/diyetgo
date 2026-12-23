@@ -1,6 +1,7 @@
 /** `npm run db:migrate`: bekleyen migration'ları `DATABASE_URL` veritabanına uygular. */
 import { describeDatabaseUrl, requireEnv } from '../env'
-import { applyMigrations, createDb } from './client'
+import { createDb } from './client'
+import { applyMigrations } from './migrations'
 
 const url = requireEnv('DATABASE_URL')
 console.log(`Migration hedefi: ${describeDatabaseUrl(url)}`)

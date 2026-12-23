@@ -37,6 +37,9 @@ export const LIMITS = {
   /** Tek seferde kopyalanabilecek öğün ve hedef sayısı. */
   copyMeals: 30,
   copyTargets: 400,
+  /** Bir kopyalamanın toplamda yazabileceği öğün ve içerik sayısı. */
+  copySlots: 1000,
+  copyItems: 5000,
   recipeIngredients: 60,
   planDays: 366,
   sortOrder: 1000,

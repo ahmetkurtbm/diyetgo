@@ -35,13 +35,14 @@ import type {
   RecipeIngredientsInput,
 } from '@diyetgo/shared'
 
-export type RepositoryErrorCode = 'validation' | 'not_found' | 'conflict' | 'restricted' | 'storage'
+export type RepositoryErrorCode = 'validation' | 'not_found' | 'conflict' | 'restricted' | 'unauthorized' | 'storage'
 
 /**
  * - `validation`: girdi geçersiz; `fieldErrors` alan bazında mesajları içerir.
  * - `not_found`: kayıt yok.
  * - `conflict`: iş kuralı çakışması (randevu saati, hedef dönemi, aynı gün aynı öğün); `conflictingIds` doludur.
  * - `restricted`: ilişkili kayıtlar nedeniyle işlem engellendi (ör. planı olan danışan silinemez).
+ * - `unauthorized`: oturum kapalı (yalnızca API modu); kullanıcı giriş sayfasına yönlendirilir.
  * - `storage`: veri kaydedilemedi.
  */
 export class RepositoryError extends Error {
@@ -176,6 +177,17 @@ export interface DemoControls {
   importBackup(text: string): Promise<void>
 }
 
+export type AccountInfo = { name: string; email: string; canSignOut: boolean }
+
+/** Yalnızca API modunda bulunur. */
+export interface AccountControls {
+  me(): Promise<AccountInfo>
+  /** Demo uygulamasından alınan yedeği hesaba ekler; var olan kayıtlar değişmez. */
+  importBackup(text: string): Promise<{ added: number; existing: number }>
+  /** Diyetisyenin tüm kayıtlarını siler. */
+  remove(): Promise<void>
+}
+
 export type Repositories = {
   mode: 'demo' | 'api'
   clients: ClientRepository
@@ -192,6 +204,7 @@ export type Repositories = {
   /** En yeni öneri önce. */
   recommendations: ClientRecordRepository<ClientRecommendation, ClientRecommendationInput>
   demo: DemoControls | null
+  account: AccountControls | null
   /** Veri değiştiğinde (bu sekmede veya başka sekmede) çağrılır; aboneliği kaldıran fonksiyon döner. */
   subscribe(listener: () => void): () => void
 }

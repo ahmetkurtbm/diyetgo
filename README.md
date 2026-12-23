@@ -66,7 +66,7 @@ Diyetisyenler için danışan, ölçüm, besin, beslenme planı, randevu ve besl
   - **Gün ve öğün kopyalama:** Bir günün tüm öğünleri seçilen günlere, bir öğün başka günlere / öğün türlerine / seçeneklere kopyalanır. Hedefte öğün varsa besinler o öğünün sonuna eklenir (`POST /api/meal-plans/:id/copy-meals`).
   - **Metinden ekle:** Öğüne "8 yemek kaşığı pirinç pilavı" gibi satırlar yazılır; miktar (aralıkta ortalama), ölçü ve besin otomatik bulunur, gram karşılığı besinin porsiyonundan ya da varsayılan ev ölçülerinden (1 yemek kaşığı ≈ 15 g, 1 kase ≈ 200 g…) hesaplanır. Diyetisyen önizlemede düzeltip onaylar. Ölçüler ve yemek değerleri yaklaşıktır.
 - **Yedek (demo modu):** Ayarlar'dan tüm veriler tek bir yedek dosyası olarak indirilir ve başka tarayıcıya/cihaza geri yüklenir. Tarayıcı izinsiz dosya indiremediği için yedek kendiliğinden alınmaz; son yedeğin üzerinden bir hafta geçince uygulama hatırlatır.
-- **Hesap silme (API modu):** Ayarlar ekranından, parola girilerek; diyetisyenin hesabı ve tüm kayıtları kalıcı olarak silinir (`POST /api/auth/delete-user`, parola zorunlu). Demo modunda hesap yoktur.
+- **Verilerimi sil (API modu):** Ayarlar ekranından, e-posta adresi yazılarak; diyetisyenin tüm kayıtları kalıcı olarak silinir. Giriş hesabı auth projesindedir, burada silinmez. Demo modunda hesap yoktur.
 - **Randevular:** Oluşturma, düzenleme, iptal, silme; çakışma kontrolü ve filtreler.
 - **Sürüm ve güncelleme:** Ayarlar'daki "Sürüm" bölümü yüklü sürümü (derleme zamanı) gösterir, açılınca yeni sürümü kendiliğinden denetler: yeni sürüm varsa "Yeni sürüme güncelle" düğmesi, yoksa "Güncelsiniz" yazar. Alttaki "yeni sürüm hazır" önerisini kaçıran veya kapatan kullanıcı güncellemeyi buradan yapabilir. Güncelleme sayfayı yeniler; kayıtlı veriler korunur.
 - **Randevu hatırlatıcıları:** Planlanmış her randevudan 1 saat önce ve randevu saatinde sistem bildirimi, ses (Web Audio ile üretilen kısa çan sesi) ve ekranda uyarı. Ayarlar'dan açılıp kapatılır, sesi denenir. Hatırlatıcılar uygulama (veya yüklü uygulama penceresi) açıkken çalışır; uygulama tamamen kapalıyken bildirim gelmesi için sunucudan gönderilen push gerekir ve backend henüz yayında değildir. iPhone/iPad'de sistem bildirimi için uygulamanın ana ekrana eklenmesi gerekir (iOS 16.4+).
@@ -117,7 +117,7 @@ Testler makinenin saat diliminden bağımsızdır; tarih ve saat hesapları `Eur
 
 | Değişken | Değerler | Varsayılan | Açıklama |
 |---|---|---|---|
-| `VITE_DATA_MODE` | `demo`, `api` | `demo` | Veri kaynağını seçer: `demo` tarayıcıdaki localStorage'ı, `api` yerel Express API'yi kullanır. Başka bir değer verilirse uygulama açılışta bunu belirten bir hata ekranı gösterir. |
+| `VITE_DATA_MODE` | `demo`, `api` | `demo` | Veri kaynağını seçer: `demo` tarayıcıdaki localStorage'ı, `api` Express API'yi kullanır. Başka bir değer verilirse uygulama açılışta bunu belirten bir hata ekranı gösterir. |
 
 Demo için değişken tanımlamak gerekmez. Gerekirse `packages/web/.env.local` dosyasına yazılabilir; `.env` dosyaları Git'e eklenmez. `VITE_` önekli değişkenler tarayıcıya gönderilen koda gömülür, bu yüzden bunlara hiçbir gizli bilgi yazılmamalıdır.
 
@@ -129,9 +129,7 @@ Yerel veritabanı ve backend değişkenleri kökteki `.env` dosyasında tutulur;
 | `DATABASE_URL` | Geliştirme veritabanı (`diyetgo`). API, migration ve seed bunu kullanır. |
 | `TEST_DATABASE_URL` | Test veritabanı (`diyetgo_test`). Testler yalnızca bunu kullanır; adı `_test` ile bitmezse testler başlamadan durur. |
 | `PORT` | API portu (varsayılan `3001`). |
-| `BETTER_AUTH_SECRET` | Oturum çerezlerini imzalayan gizli anahtar; en az 32 karakterlik rastgele değer. Yalnızca server'da bulunur. |
-| `BETTER_AUTH_URL` | Uygulamanın tarayıcıda açıldığı adres (varsayılan `http://localhost:5173`). Parola sıfırlama bağlantıları ve köken (CSRF) kontrolü buna göre yapılır. |
-| `SEED_DIETITIAN_PASSWORD` | `npm run db:seed` ile oluşturulan demo diyetisyen hesabının parolası (en az 10 karakter). |
+| `SIGNING_SECRET` | Yerelde boş bırakılır. Canlıda bu sitenin gate projesindeki `SIGNING_SECRET` ile aynı, en az 32 karakterlik değer; API yalnızca bununla imzalanmış isteği kabul eder. Her site için ayrı anahtar kullanılır. |
 
 ## Yerel veritabanı ve backend
 
@@ -141,14 +139,14 @@ PostgreSQL 18, Docker Compose ile `diyetgo-db` adlı container'da çalışır. Y
 cp .env.example .env        # ardından .env içindeki parolayı değiştirin
 docker compose up -d --wait # PostgreSQL'i başlatır ve hazır olmasını bekler
 npm run db:migrate          # tabloları oluşturur
-npm run db:seed             # demo diyetisyen hesabını ve kurgusal örnek verileri yükler
+npm run db:seed             # deneme hesabına kurgusal örnek verileri yükler
 npm run dev:server          # API: http://127.0.0.1:3001/api
 ```
 
 Arayüzü bu API ile açmak için `packages/web/.env.local` dosyasına `VITE_DATA_MODE=api` yazın ve ikinci bir terminalde `npm run dev` çalıştırın. Vite geliştirme sunucusu `/api` isteklerini kökteki `.env` dosyasındaki `PORT`'a (varsayılan `3001`) yönlendirir. API çalışmıyorsa arayüz "Sunucuya ulaşılamadı" hatası gösterir.
 
-- **Diyetisyen hesapları:** API modunda uygulama giriş ekranıyla açılır. Seed, `diyetisyen@example.com` hesabını (parola: `.env` içindeki `SEED_DIETITIAN_PASSWORD`) örnek verilerle oluşturur. "Hesap oluştur" ile açılan yeni hesaplar boş başlar; varsayılan öğün türleri hazır gelir. Her diyetisyen yalnızca kendi danışanlarını, besinlerini, planlarını ve randevularını görür.
-- **Parola sıfırlama:** E-posta servisi henüz yok; "Parolamı unuttum" ile istenen bağlantı `npm run dev:server` terminaline yazılır. Bağlantı açıldığında yeni parola belirlenir.
+- **Giriş:** Uygulamanın kendi giriş ekranı yoktur; canlıda girişi önündeki gate projesi yapar ve kişinin kimliğini imzalı `x-gate-identity` başlığıyla iletir. Yerelde gate olmadığı için `SIGNING_SECRET` boşken herkes aynı deneme hesabını kullanır; seed de örnek verileri bu hesaba yükler. Kişinin hesabı ilk isteğinde varsayılan öğün türleriyle açılır. Her diyetisyen yalnızca kendi kayıtlarını görür.
+- **Yedekten aktarma:** Demo modunda alınan yedek dosyası Ayarlar > "Yedekten aktar" ile hesaba eklenir (en çok 4 MB). Var olan kayıtlar değişmez; aynı dosya ikinci kez yüklenirse kayıt çoğalmaz.
 - **Bağlantı kontrolü:** `curl http://127.0.0.1:3001/api/health` çağrısı `{"status":"ok","database":"ok"}` döndürmelidir. Container durumunu `docker compose ps` gösterir (`healthy`).
 - **Migration'lar:** Şema `packages/server/src/db/schema.ts` içindedir. Değişiklikten sonra `npm run db:generate -- --name <anlamlı-ad>` ile yeni migration üretilir, `packages/server/drizzle/` altındaki SQL incelenir ve `npm run db:migrate` ile uygulanır. Uygulanmış migration dosyaları değiştirilmez; `drizzle-kit push` kullanılmaz. Uygulama açılışında migration çalışmaz.
 - **Test veritabanı:** `npm test -w @diyetgo/server` önce `TEST_DATABASE_URL` adının `_test` ile bittiğini doğrular, sonra migration'ları test veritabanına uygular ve her testten önce tabloları boşaltır. Geliştirme veritabanına dokunmaz.
@@ -158,7 +156,7 @@ Arayüzü bu API ile açmak için `packages/web/.env.local` dosyasına `VITE_DAT
   | Kaynak | Uçlar |
   |---|---|
   | Sağlık | `GET /api/health` (oturum gerektirmez) |
-  | Oturum | `/api/auth/*` (Better Auth: `sign-up/email`, `sign-in/email`, `sign-out`, `get-session`, `request-password-reset`, `reset-password`) |
+  | Hesap | `GET /api/me`, `DELETE /api/account` (tüm kayıtları siler, giriş hesabı auth'ta kalır), `POST /api/import` (yedek dosyası) |
   | Danışanlar | `GET/POST /api/clients`, `GET/PUT/DELETE /api/clients/:id`, `PUT /api/clients/:id/archived`, `GET /api/clients/:id/measurements`, `GET /api/clients/:id/goals` |
   | Ölçümler, hedefler | `POST /api/measurements`, `PUT/DELETE /api/measurements/:id`; `POST /api/goals`, `PUT/DELETE /api/goals/:id` |
   | Besinler ve tarifler | `GET/POST /api/foods`, `GET/PUT/DELETE /api/foods/:id`, `PUT /api/foods/:id/archived`, `GET /api/foods/:id/plan-count`, `GET /api/foods/ingredients`, `PUT /api/foods/:id/ingredients` |
@@ -168,10 +166,10 @@ Arayüzü bu API ile açmak için `packages/web/.env.local` dosyasına `VITE_DAT
   | Plan öğünleri ve içerikleri | `POST /api/plan-meals`, `PUT/DELETE /api/plan-meals/:id`; `POST /api/plan-meal-items`, `PUT/DELETE /api/plan-meal-items/:id` |
   | Randevular | `GET/POST /api/appointments` (`from`, `to`, `clientId`, `status` filtreleri), `PUT/DELETE /api/appointments/:id`, `POST /api/appointments/:id/cancel` |
 
-  Sağlık kontrolü ve oturum uçları dışındaki tüm uçlar oturum ister. Hatalar `{ "error": { "code", "message", "fieldErrors", "conflictingIds" } }` biçiminde döner: `validation` (400), `unauthorized` (401), `not_found` (404; başka diyetisyenin kaydı da böyle görünür), `conflict` ve `restricted` (409). İlişkili kaydı olan danışan, besin veya öğün türü veritabanındaki `RESTRICT` kuralı nedeniyle silinemez. Randevu çakışması ve hedef dönemi kontrolleri, eşzamanlı istekler birbirini görecek şekilde kilitli işlemlerde yapılır.
+  Sağlık kontrolü dışındaki tüm uçlar giriş ister. Hatalar `{ "error": { "code", "message", "fieldErrors", "conflictingIds" } }` biçiminde döner: `validation` (400), `unauthorized` (401), `forbidden` (403; istek gate'ten gelmiyor), `not_found` (404; başka diyetisyenin kaydı da böyle görünür), `conflict` ve `restricted` (409). İlişkili kaydı olan danışan, besin veya öğün türü veritabanındaki `RESTRICT` kuralı nedeniyle silinemez. Randevu çakışması ve hedef dönemi kontrolleri, eşzamanlı istekler birbirini görecek şekilde kilitli işlemlerde yapılır.
 - **İki modun aynı davranması:** `packages/web/src/data/repository-contract.ts` içindeki senaryolar hem demo implementasyonuna (`npm test -w @diyetgo/web`) hem de gerçek HTTP üzerinden API implementasyonuna (`npm test -w @diyetgo/server`) karşı çalıştırılır.
 
-Backend henüz yayına alınmadığı için API dış ağa açılmamalıdır. API yalnızca `127.0.0.1` adresini dinler ve `Host` başlığı `localhost`, `127.0.0.1` veya `[::1]` olmayan istekleri `403` ile reddeder; böylece başka bir site DNS rebinding ile yerel API'ye erişemez.
+`npm run dev:server` dış ağa açılmamalıdır: yalnızca `127.0.0.1` adresini dinler ve `Host` başlığı `localhost`, `127.0.0.1` veya `[::1]` olmayan istekleri `403` ile reddeder; böylece başka bir site DNS rebinding ile yerel API'ye erişemez.
 
 ## Demo modu
 
@@ -228,16 +226,27 @@ Bileşenler veriye yalnızca `packages/web/src/data/repositories.ts` içindeki r
 
 ## Güvenlik ve sınırlar
 
-- Sunucu varsayılan olarak yalnızca `127.0.0.1`'e bağlanır, internete açık değildir. Açılırsa diye: Better Auth hız sınırı etkindir (giriş 60 sn'de 5, kayıt 300 sn'de 5, parola sıfırlama 300 sn'de 3; bellek depolamalı), liste uçlarında `limit` vardır (varsayılan 500, en fazla 1000) ve Express gövdesi 100 kB ile sınırlıdır.
+- Canlıda API, gate'in imzalamadığı her isteği `403` ile reddeder; `DATABASE_URL` ya da `SIGNING_SECRET` eksikse hiçbir isteğe cevap vermez (`503`). Köken (CSRF) denetimi ve hız sınırı gate'tedir.
+- Beklenmeyen veritabanı hatalarında sunucu günlüğüne kayıt içeriği yazılmaz, yalnızca hata kodu yazılır. Liste uçlarında `limit` vardır (varsayılan 500, en fazla 1000) ve Express gövdesi 100 kB ile sınırlıdır.
 - Vercel'deki statik demoda güvenlik başlıkları tanımlıdır; veri yalnızca ziyaretçinin tarayıcısındadır.
 
 ## Durum ve planlanan işler
 
 Tamamlanmayan işler:
 
-- **Yayına alma ve KVKK:** API modundaki diyetisyen hesapları yalnızca yerelde çalışır. Barındırma, e-posta gönderimi (parola sıfırlama), açık rıza ve aydınlatma metinleri, erişim kayıtları ve yedekleme henüz yapılmadı; bu yüzden gerçek kişisel veya sağlık verisi kullanılmamalıdır.
+- **Çevrimdışı çalışma:** API modunda kayıt için internet gerekir; çevrimdışı değişikliklerin sonradan gönderilmesi henüz yazılmadı.
+- **Yayına alma ve KVKK:** Hesaplı sürüm henüz yayında değil. Açık rıza ve aydınlatma metinleri, erişim kayıtları ve yedekleme henüz yapılmadı; bu yüzden gerçek kişisel veya sağlık verisi kullanılmamalıdır.
 - **Danışan hesapları:** Danışanın kendi verisini görmesi ve girmesi (danışan uygulaması) henüz yok; danışana şimdilik haftalık rapor görseli gönderilebilir.
 
 ## Yayın
 
-Vercel yalnızca `@diyetgo/web` paketini `VITE_DATA_MODE=demo` ile derler ve `packages/web/dist` dizinini yayınlar (bkz. `vercel.json`). Demo backend, veritabanı ya da gizli bilgi gerektirmez; tüm adresler `index.html`'e yönlendirildiği için `/clients` gibi sayfalar yenilendiğinde de açılır. Diyetisyen hesapları ve PostgreSQL yalnızca API modunda, yerelde çalışır.
+**Demo:** Vercel yalnızca `@diyetgo/web` paketini `VITE_DATA_MODE=demo` ile derler ve `packages/web/dist` dizinini yayınlar (bkz. `vercel.json`). Demo backend, veritabanı ya da gizli bilgi gerektirmez; tüm adresler `index.html`'e yönlendirildiği için `/clients` gibi sayfalar yenilendiğinde de açılır.
+
+**Hesaplı sürüm:** Aynı depodan ikinci bir Vercel projesiyle yayınlanır; web ve API tek adrestedir. Ziyaretçi bu adrese değil, önündeki gate'in adresine gelir.
+
+1. Kök dizini (Root Directory) `packages/server` olan bir Vercel projesi oluşturun; derlemeyi `packages/server/vercel.json` ayarlar.
+2. Projeye Neon veritabanı bağlayın (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`) ve `SIGNING_SECRET` ekleyin. Bu değerleri yalnızca Production ortamına verin; önizlemeler gerçek veriye bağlanmasın.
+3. Bu siteye ait gate projesinde `WEB_URL` ve `API_URL` olarak bu projenin adresini, aynı `SIGNING_SECRET` ile tanımlayın.
+4. Siteyi auth projesinde Siteler sayfasına ekleyin.
+
+Migration'lar yalnızca production derlemesinde kendiliğinden uygulanır. Paketi yerelde denemek için `npm run build:vercel -w @diyetgo/server` çalıştırın; çıktı `packages/server/.vercel/output` dizinindedir.

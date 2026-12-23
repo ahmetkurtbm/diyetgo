@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll } from 'vitest'
 import { createApiRepositories } from '../../../web/src/data/api/repositories'
 import { describeRepositoryContract } from '../../../web/src/data/repository-contract'
+import { IDENTITY_HEADER } from '../identity'
 import { db, resetDatabase } from '../test/db'
 import { app, signUp } from '../test/session'
 
@@ -23,13 +24,13 @@ afterAll(async () => {
   await db.$client.end()
 })
 
-// Her senaryo boş veritabanında, yeni açılmış bir diyetisyen hesabıyla çalışır. Tarayıcı çerezi
-// kendisi gönderir; Node'da oturum çerezi her isteğe elle eklenir.
+// Her senaryo boş veritabanında, yeni açılmış bir diyetisyen hesabıyla çalışır. Canlıda gate'in
+// eklediği kimlik başlığı burada her isteğe elle eklenir.
 describeRepositoryContract('API (Express + PostgreSQL)', async () => {
   await resetDatabase()
-  const { cookie } = await signUp()
+  const { identity } = await signUp()
   return createApiRepositories({
     baseUrl,
-    fetch: (input, init) => fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), cookie } }),
+    fetch: (input, init) => fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), [IDENTITY_HEADER]: identity } }),
   })
 })

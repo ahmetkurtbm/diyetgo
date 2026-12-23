@@ -100,7 +100,7 @@ function TopNav() {
                     }`
                   }
                 >
-                  <Icon aria-hidden className="size-4" />
+                  <Icon aria-hidden className="hidden size-4 xl:block" />
                   {label}
                 </NavLink>
               </li>
@@ -144,10 +144,9 @@ function DemoNotice({ persistent, compact = false }: { persistent: boolean; comp
   )
 }
 
-/** Oturum açmış diyetisyen ve çıkış (yalnızca API modunda). */
-function AccountCard() {
+/** Oturum açmış diyetisyen ve çıkış (yalnızca API modunda). Üst menüde yer dar olduğu için yalnızca baş harfler görünür. */
+function AccountCard({ compact = false }: { compact?: boolean }) {
   const account = useAccount()
-  const [leaving, setLeaving] = useState(false)
   if (!account) return null
   const initials = account.name
     .split(/\s+/)
@@ -156,31 +155,29 @@ function AccountCard() {
     .map((part) => part[0]!.toLocaleUpperCase('tr-TR'))
     .join('')
   return (
-    <div className="flex items-center gap-3 rounded-lg p-1">
-      <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-700 text-sm font-semibold text-white">
+    <div className={`flex items-center rounded-lg p-1 ${compact ? 'gap-1' : 'gap-3'}`}>
+      <span
+        aria-hidden
+        title={compact ? `${account.name} (${account.email})` : undefined}
+        className={`size-9 shrink-0 items-center justify-center rounded-full bg-brand-700 text-sm font-semibold text-white ${compact ? 'hidden xl:flex' : 'flex'}`}
+      >
         {initials || '?'}
       </span>
-      <span className="min-w-0 flex-1">
+      <span className={compact ? 'sr-only' : 'min-w-0 flex-1'}>
         <span className="block truncate text-sm font-medium text-slate-900">{account.name}</span>
         <span className="block truncate text-xs text-slate-500">{account.email}</span>
       </span>
-      <button
-        type="button"
-        aria-label="Çıkış yap"
-        title="Çıkış yap"
-        disabled={leaving}
-        onClick={async () => {
-          setLeaving(true)
-          try {
-            await account.signOut()
-          } finally {
-            setLeaving(false)
-          }
-        }}
-        className="flex size-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
-      >
-        <LogOut aria-hidden className="size-4" />
-      </button>
+      {account.signOut && (
+        <button
+          type="button"
+          aria-label="Çıkış yap"
+          title="Çıkış yap"
+          onClick={account.signOut}
+          className="flex size-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+        >
+          <LogOut aria-hidden className="size-4" />
+        </button>
+      )}
     </div>
   )
 }
@@ -300,7 +297,7 @@ export function AppShell() {
             </div>
             {!isDemo && (
               <div className="hidden lg:block">
-                <AccountCard />
+                <AccountCard compact />
               </div>
             )}
             <button

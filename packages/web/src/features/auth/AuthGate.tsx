@@ -1,49 +1,33 @@
-/**
- * API modunda uygulamayı oturuma bağlar: oturum yoksa giriş ekranı, varsa uygulama gösterilir.
- * Oturum düştüğünde (API 401 döndürdüğünde) giriş ekranına dönülür; uygulama yeniden kurulduğu için
- * önceki diyetisyenin verisi ekranda kalmaz.
- */
-import { useEffect, useMemo, type ReactNode } from 'react'
+/** API modunda uygulamayı oturuma bağlar. Oturum yoksa API katmanı ziyaretçiyi giriş sayfasına yollar. */
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AccountContext, type Account } from '../../components/layout/account-context'
-import { LoadingState } from '../../components/ui/feedback'
-import { UNAUTHORIZED_EVENT } from '../../data/api/repositories'
-import { authClient } from '../../data/api/auth-client'
-import { AuthPage } from './AuthPage'
+import { ErrorState, LoadingState } from '../../components/ui/feedback'
+import { signOut } from '../../data/api/gate'
+import { RepositoryError, type AccountControls } from '../../data/repositories'
 
-export function AuthGate({ children }: { children: ReactNode }) {
-  const session = authClient.useSession()
-  const { refetch } = session
+export function AuthGate({ controls, children }: { controls: AccountControls; children: ReactNode }) {
+  const [account, setAccount] = useState<Account>()
+  const [error, setError] = useState<unknown>()
 
-  useEffect(() => {
-    const onUnauthorized = () => refetch()
-    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
-    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
-  }, [refetch])
+  const load = useCallback(() => {
+    controls.me().then(
+      ({ name, email, canSignOut }) => setAccount({ name, email, signOut: canSignOut ? signOut : null }),
+      (reason) => {
+        // Giriş sayfası açılana kadar yükleniyor ekranı kalır.
+        if (!(reason instanceof RepositoryError && reason.code === 'unauthorized')) setError(reason)
+      },
+    )
+  }, [controls])
+  useEffect(load, [load])
 
-  const user = session.data?.user
-  const account = useMemo<Account | null>(
-    () =>
-      user
-        ? {
-            name: user.name,
-            email: user.email,
-            signOut: async () => {
-              await authClient.signOut()
-              refetch()
-            },
-          }
-        : null,
-    [user, refetch],
-  )
+  function retry() {
+    setError(undefined)
+    load()
+  }
 
-  if (session.isPending) return <LoadingState label="Oturum kontrol ediliyor…" />
-  if (!account) return <AuthPage onSignedIn={() => refetch()} />
-  return (
-    // Hesap değişince uygulama sıfırdan kurulur (önbellekteki veri karışmaz).
-    <AccountContext value={account} key={user!.id}>
-      {children}
-    </AccountContext>
-  )
+  if (error !== undefined) return <ErrorState error={error} onRetry={retry} />
+  if (!account) return <LoadingState label="Oturum kontrol ediliyor…" />
+  return <AccountContext value={account}>{children}</AccountContext>
 }
 
 export default AuthGate

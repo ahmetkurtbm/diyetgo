@@ -1,8 +1,9 @@
 /** Kimlik doğrulama ve diyetisyenler arası veri izolasyonu. */
 import request from 'supertest'
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { createApp } from '../app'
 import { db, resetDatabase } from '../test/db'
-import { app, client, cookieFrom, signUp, TEST_ORIGIN, TEST_PASSWORD } from '../test/session'
+import { client, sign, signUp } from '../test/session'
 
 beforeEach(resetDatabase)
 afterAll(() => db.$client.end())
@@ -25,79 +26,59 @@ const foodBody = {
 }
 const at = (time: string) => `2031-05-12T${time}:00.000Z`
 
-describe('oturum', () => {
-  it('oturum olmadan veri uçlarına erişilemez; sağlık kontrolü açıktır', async () => {
-    const res = await client().get('/api/clients').expect(401)
-    expect(res.body.error.code).toBe('unauthorized')
-    await client().post('/api/clients').send(clientBody).expect(401)
+describe('kimlik', () => {
+  it('kimliksiz istek veri uçlarına erişemez; sağlık kontrolü açıktır', async () => {
+    expect((await client().get('/api/clients').expect(403)).body.error.code).toBe('forbidden')
+    await client().post('/api/clients').send(clientBody).expect(403)
     await client().get('/api/health').expect(200)
   })
 
-  it('kayıt, oturum bilgisi, çıkış ve yeniden giriş tarayıcı akışıyla çalışır', async () => {
-    const email = 'yeni.diyetisyen@example.com'
-    const signUpRes = await request(app)
-      .post('/api/auth/sign-up/email')
-      .set('Origin', TEST_ORIGIN)
-      .send({ name: 'Yeni Diyetisyen', email, password: TEST_PASSWORD })
-      .expect(200)
-    const setCookie = signUpRes.headers['set-cookie'] as unknown as string[] | undefined
-    const cookie = cookieFrom(new Headers((setCookie ?? []).map((c): [string, string] => ['set-cookie', c])))
-    expect(cookie).toContain('diyetgo')
-
-    const session = await client(cookie).get('/api/auth/get-session').expect(200)
-    expect(session.body.user).toMatchObject({ email, name: 'Yeni Diyetisyen' })
-    // Yeni hesap varsayılan öğün türleriyle başlar.
-    expect((await client(cookie).get('/api/meal-types').expect(200)).body.length).toBeGreaterThan(0)
-
-    await client(cookie).post('/api/auth/sign-out').set('Origin', TEST_ORIGIN).send({}).expect(200)
-    await client(cookie).get('/api/clients').expect(401)
-
-    await request(app).post('/api/auth/sign-in/email').set('Origin', TEST_ORIGIN).send({ email, password: 'yanlis-parola-123' }).expect(401)
-    await request(app).post('/api/auth/sign-in/email').set('Origin', TEST_ORIGIN).send({ email, password: TEST_PASSWORD }).expect(200)
-  })
-
-  it('parola sıfırlanınca açık oturumlar kapanır', async () => {
-    const owner = await signUp('Sıfırlayan')
-    const logs: string[] = []
-    const info = vi.spyOn(console, 'info').mockImplementation((message: unknown) => void logs.push(String(message)))
-    try {
-      await request(app).post('/api/auth/request-password-reset').set('Origin', TEST_ORIGIN).send({ email: owner.email, redirectTo: `${TEST_ORIGIN}/reset` }).expect(200)
-      await vi.waitFor(() => expect(logs.some((l) => l.includes('sıfırlama bağlantısı'))).toBe(true))
-    } finally {
-      info.mockRestore()
+  it('gate dışından gelen, eskimiş veya başka proje için imzalanmış kimliği reddeder', async () => {
+    const { user } = await signUp()
+    for (const bad of [
+      await sign(user, { secret: 'baska-bir-anahtar-0123456789abcdefghij' }),
+      await sign(user, { audience: 'web' }),
+      await sign(user, { issuer: 'web' }),
+      await sign(user, { age: 120 }),
+      `${await sign(user)}x`,
+    ]) {
+      await client(bad).get('/api/clients').expect(403)
     }
-    const token = /reset-password\/([^?\s]+)/.exec(logs.find((l) => l.includes('sıfırlama bağlantısı'))!)![1]!
-    await owner.http.get('/api/clients').expect(200)
-    await request(app).post('/api/auth/reset-password').set('Origin', TEST_ORIGIN).send({ newPassword: 'yepyeni-parola-123', token }).expect(200)
-    // Eski oturum çerezi artık geçersiz; yeni parolayla giriş çalışır.
-    await owner.http.get('/api/clients').expect(401)
-    await request(app).post('/api/auth/sign-in/email').set('Origin', TEST_ORIGIN).send({ email: owner.email, password: 'yepyeni-parola-123' }).expect(200)
+    await client(await sign(user)).get('/api/clients').expect(200)
   })
 
-  it('kısa parolayı reddeder', async () => {
-    await request(app)
-      .post('/api/auth/sign-up/email')
-      .set('Origin', TEST_ORIGIN)
-      .send({ name: 'Kısa', email: 'kisa@example.com', password: 'kisa' })
-      .expect(400)
+  it('gate üzerinden gelen ama giriş yapmamış ziyaretçiye giriş gerektiğini söyler', async () => {
+    expect((await client(await sign(null)).get('/api/clients').expect(401)).body.error.code).toBe('unauthorized')
   })
 
-  it('başka bir siteden gelen giriş, kayıt ve çıkış isteklerini reddeder (CSRF)', async () => {
-    const { cookie, email } = await signUp()
-    const evil = 'https://evil.example'
-    await request(app).post('/api/auth/sign-out').set('Origin', evil).set('Cookie', cookie).send({}).expect(403)
-    await request(app).post('/api/auth/sign-in/email').set('Origin', evil).send({ email, password: TEST_PASSWORD }).expect(403)
-    await request(app).post('/api/auth/sign-up/email').set('Origin', evil).send({ name: 'Saldırgan', email: 'evil@example.com', password: TEST_PASSWORD }).expect(403)
-    // Oturum hâlâ geçerlidir.
-    await client(cookie).get('/api/clients').expect(200)
+  it('ilk girişte hesap bir kez açılır ve varsayılan öğün türleriyle başlar', async () => {
+    const user = { authId: 'yeni-hesap', name: 'Yeni Diyetisyen', email: 'yeni@example.com' }
+    const identity = await sign(user)
+    const responses = await Promise.all(Array.from({ length: 6 }, () => client(identity).get('/api/meal-types')))
+    for (const res of responses) expect(res.status).toBe(200)
+    expect((await client(identity).get('/api/meal-types')).body).toHaveLength(5)
+    expect((await client(identity).get('/api/me').expect(200)).body).toEqual({ name: user.name, email: user.email, canSignOut: true })
   })
 
-  it('yanıtlarda sahip kimliği ve parola özeti bulunmaz', async () => {
+  it("auth'ta adı veya e-postası değişen diyetisyen aynı kayıtları görmeye devam eder", async () => {
+    const owner = await signUp()
+    await owner.http.post('/api/clients').send(clientBody).expect(201)
+    const renamed = client(await sign({ ...owner.user, name: 'Yeni Ad', email: 'yeni-adres@example.com' }))
+    expect((await renamed.get('/api/clients').expect(200)).body).toHaveLength(1)
+    expect((await db.$client.query('select name, email from users where id = $1', [owner.userId])).rows).toEqual([{ name: 'Yeni Ad', email: 'yeni-adres@example.com' }])
+  })
+
+  it('yanıtlarda sahip kimliği bulunmaz', async () => {
     const { http } = await signUp()
-    const created = (await http.post('/api/clients').send(clientBody).expect(201)).body
-    expect(created).not.toHaveProperty('ownerId')
-    const session = (await http.get('/api/auth/get-session').expect(200)).body
-    expect(JSON.stringify(session)).not.toContain('password')
+    expect((await http.post('/api/clients').send(clientBody).expect(201)).body).not.toHaveProperty('ownerId')
+  })
+
+  it('anahtarsız yerel API yalnızca bu makineden kullanılabilir', async () => {
+    const local = createApp(db, { signingSecret: undefined })
+    expect((await request(local).get('/api/me').expect(200)).body).toMatchObject({ canSignOut: false })
+    await request(local).post('/api/clients').set('Origin', 'http://localhost:5173').send(clientBody).expect(201)
+    await request(local).get('/api/clients').set('Host', 'evil.example').expect(403)
+    await request(local).post('/api/clients').set('Origin', 'https://evil.example').send(clientBody).expect(403)
   })
 })
 
@@ -132,7 +113,7 @@ describe('diyetisyenler arası izolasyon', () => {
     return { danisan, food, mealType, plan, meal, item, measurement, appointment, goal, medication, condition, recommendation }
   }
 
-  it('hesap yalnızca parolayla silinir; tüm kayıtları gider, başka diyetisyenin kayıtları kalır', async () => {
+  it('hesap silinince tüm kayıtları gider, başka diyetisyenin kayıtları kalır', async () => {
     const a = await seedOwner()
     const owner = await signUp('Silinecek Diyetisyen')
     const other = await signUp('Kalan Diyetisyen')
@@ -145,14 +126,9 @@ describe('diyetisyenler arası izolasyon', () => {
     await owner.http.post('/api/meal-plans').send({ clientId: own.id, title: 'P', startDate: '2031-05-01', endDate: null, notes: null, kind: 'daily', weeklyQuotas: [] }).expect(201)
     await owner.http.post('/api/appointments').send({ clientId: own.id, startsAt: at('10:00'), endsAt: at('10:30'), status: 'scheduled', notes: null }).expect(201)
 
-    const remove = (body: object) => owner.http.post('/api/auth/delete-user').set('Origin', TEST_ORIGIN).send(body)
-    await remove({}).expect(400)
-    await remove({ password: 'yanlis-parola-123' }).expect(400)
-    expect((await owner.http.get('/api/clients').expect(200)).body).toHaveLength(1)
-
-    await remove({ password: TEST_PASSWORD }).expect(200)
-    await owner.http.get('/api/clients').expect(401)
-    await request(app).post('/api/auth/sign-in/email').set('Origin', TEST_ORIGIN).send({ email: owner.email, password: TEST_PASSWORD }).expect(401)
+    await owner.http.delete('/api/account').expect(204)
+    // Yeniden girince boş bir hesap açılır.
+    expect((await owner.http.get('/api/clients').expect(200)).body).toEqual([])
     for (const table of ['clients', 'foods', 'meal_types', 'meal_plans', 'appointments', 'recipe_ingredients']) {
       const owned = table === 'recipe_ingredients'
         ? await db.$client.query(`select count(*)::int as n from recipe_ingredients where recipe_id = $1`, [recipe.id])
@@ -164,28 +140,12 @@ describe('diyetisyenler arası izolasyon', () => {
     expect((await db.$client.query('select count(*)::int as n from clients where id = $1', [a.danisan.id])).rows[0].n).toBe(1)
   })
 
-  it('hesap silme tek işlemdedir: kullanıcı, oturum ve parola kaydı birlikte gider', async () => {
-    const owner = await signUp('Tek işlem')
-    await owner.http.post('/api/clients').send(clientBody).expect(201)
-    await owner.http.post('/api/auth/delete-user').set('Origin', TEST_ORIGIN).send({ password: TEST_PASSWORD }).expect(200)
-    for (const [table, column] of [['users', 'id'], ['sessions', 'user_id'], ['accounts', 'user_id'], ['clients', 'owner_id']] as const) {
-      expect((await db.$client.query(`select count(*)::int as n from ${table} where ${column} = $1`, [owner.userId])).rows[0].n).toBe(0)
-    }
-  })
-
-  it('API başlıkları: önbelleğe alınmaz; yabancı kökenden gelen değiştirici istek reddedilir', async () => {
-    const owner = await signUp('Köken')
-    const list = await owner.http.get('/api/clients').expect(200)
+  it('yanıtlar önbelleğe alınmaz', async () => {
+    const { http } = await signUp()
+    const list = await http.get('/api/clients').expect(200)
     expect(list.headers['cache-control']).toBe('no-store')
     expect(list.headers['x-content-type-options']).toBe('nosniff')
     expect(list.headers['x-powered-by']).toBeUndefined()
-    // Güvenilir köken veya başlıksız istek geçer; yabancı köken (çerez geçerli olsa bile) reddedilir.
-    await owner.http.post('/api/clients').set('Origin', TEST_ORIGIN).send(clientBody).expect(201)
-    await owner.http.post('/api/clients').set('Origin', 'https://evil.example').send(clientBody).expect(403)
-    await owner.http.put('/api/meal-types/00000000-0000-4000-8000-000000000000').set('Origin', 'https://evil.example').send({}).expect(403)
-    // Okuma istekleri köken kontrolüne takılmaz.
-    await owner.http.get('/api/clients').set('Origin', 'https://evil.example').expect(200)
-    expect((await owner.http.get('/api/clients').expect(200)).body).toHaveLength(2 - 1)
   })
 
   it('başka diyetisyenin kayıtlarını listelemez', async () => {
