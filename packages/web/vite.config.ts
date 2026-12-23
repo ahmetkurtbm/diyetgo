@@ -19,6 +19,8 @@ export default defineConfig(({ mode }) => {
     // uygulama dosyalarını önbelleğe alır, veriyi (localStorage veya API) önbelleğe almaz.
     VitePWA({
       registerType: 'prompt',
+      // Hesaplı sürümde dosyalar gate'in arkasındadır; manifest de oturum çereziyle istenmeli.
+      useCredentials: !isDemo,
       includeAssets: ['favicon.svg', 'apple-touch-icon-180x180.png'],
       manifest: {
         name: 'Diyetgo',
