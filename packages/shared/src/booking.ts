@@ -25,6 +25,9 @@ export type BookingSettings = z.infer<typeof bookingSettingsSchema>
 
 export const DEFAULT_BOOKING: BookingSettings = { enabled: false, slotMinutes: 45, noticeHours: 12, hours: [] }
 
+// Tarayıcıda da sunucuda da vardır; bu paket ikisinin tiplerini de yüklemediği için yalnızca kullanılan kısmı tanıtılır.
+declare const URL: new (value: string) => { protocol: string; username: string; password: string; hostname: string }
+
 /** Danışan bu bağlantıya tıklar; yalnızca `https` adresi kabul edilir. */
 export const meetingUrlSchema = z
   .string()
