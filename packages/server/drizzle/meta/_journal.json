@@ -78,6 +78,13 @@
       "when": 1798030232016,
       "tag": "0010_change_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798038342030,
+      "tag": "0011_subscriptions",
+      "breakpoints": true
     }
   ]
 }

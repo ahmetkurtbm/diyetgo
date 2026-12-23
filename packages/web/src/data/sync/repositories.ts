@@ -2,6 +2,8 @@
  * Hesaplı sürüm: ekranlar cihazdaki kopyayla çalışır, değişiklikler arka planda sunucuyla eşitlenir.
  * İnternet yokken de her şey kaydedilir; bağlantı gelince sırayla gönderilir.
  */
+import { PLAN_EXPIRED_MESSAGE, type Plan } from '@diyetgo/shared'
+import { planState } from '../../lib/plan'
 import { createRequest } from '../api/http'
 import { createLocalRepositories, type LocalStore } from '../local/repositories'
 import { RepositoryError, type AccountControls, type AccountInfo, type Repositories, type SyncControls, type SyncStatus } from '../repositories'
@@ -51,6 +53,7 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
 
   let database: Promise<DeviceDatabase> | undefined
   let store: SyncedStore | undefined
+  let plan: Plan | null = null
   let closed = false
   const request = createRequest({ ...options, accountId: () => store?.accountId })
 
@@ -83,7 +86,11 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
   /** Ekranların kullandığı depo; hesap açılınca asıl depoya bağlanır. */
   const local: LocalStore = {
     read: () => opened().read(),
-    write: (data) => opened().write(data),
+    write(data) {
+      // Süre çevrimdışıyken de dolar; denetim yazma anındaki saate göredir.
+      if (plan && planState(plan, now()).expired) throw new RepositoryError('restricted', PLAN_EXPIRED_MESSAGE)
+      return opened().write(data)
+    },
     subscribe(listener) {
       dataListeners.add(listener)
       return () => dataListeners.delete(listener)
@@ -237,7 +244,9 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
       for (const listener of dataListeners) listener()
     })
     closed = false
-    return info
+    // Eski cihaz kayıtlarında plan alanı yoktur.
+    plan = info.plan ?? null
+    return { ...info, plan }
   }
 
   let listening = false
@@ -272,19 +281,19 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
       if (isError(error, 'unauthorized')) options.onUnauthorized?.()
       if (!usable || !isError(error, 'offline')) throw error
       const { cursor: _cursor, ...offlineInfo } = usable
-      await openAccount(db, offlineInfo)
+      const account = await openAccount(db, offlineInfo)
       setStatus({ state: 'offline', message: null })
       listen()
       schedule(RETRY_MS[0]!)
-      return offlineInfo
+      return account
     }
     await db.signIn(info)
-    await openAccount(db, info)
+    const account = await openAccount(db, info)
     // Yeni cihazda kayıtlar gelmeden boş ekran gösterilmez.
     if (store!.cursor() === null) await exclusively(() => exchange(store!))
     listen()
     if (automatic) void syncNow()
-    return info
+    return account
   }
 
   let opening: Promise<AccountInfo> | undefined

@@ -1,4 +1,4 @@
-import type { MealType } from '@diyetgo/shared'
+import { istanbulDateOf, type MealType } from '@diyetgo/shared'
 import { Archive, ArchiveRestore, CheckCircle2, Download, Pencil, Plus, RefreshCw, RotateCcw, Trash2, Upload, Utensils } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useAccount } from '../../components/layout/account-context'
@@ -14,8 +14,9 @@ import { clearDemoStorage } from '../../data/demo/store'
 import { applyUpdate, checkForUpdate, subscribeUpdate, updateReady, type UpdateCheck } from '../../lib/app-update'
 import { downloadBackup } from '../../lib/backup'
 import { RemindersSection } from '../reminders/ReminderControls'
-import { formatDateTime } from '../../lib/format'
+import { formatDate, formatDateTime, formatPrice } from '../../lib/format'
 import { parseNumber } from '../../lib/forms'
+import { planState } from '../../lib/plan'
 
 export function SettingsPage() {
   const { demo } = useRepositories()
@@ -23,6 +24,7 @@ export function SettingsPage() {
     <>
       <PageHeader title="Ayarlar" description={demo ? 'Öğün türlerini yönetin ve demo verilerini sıfırlayın.' : 'Öğün türlerini yönetin.'} />
       <div className="space-y-6">
+        <PlanSection />
         <MealTypesSection />
         <RemindersSection />
         <VersionSection />
@@ -31,6 +33,29 @@ export function SettingsPage() {
         <DeleteDataSection />
       </div>
     </>
+  )
+}
+
+/** Abonelik durumu (yalnızca abonelik açıkken). */
+function PlanSection() {
+  const plan = useAccount()?.plan
+  if (!plan) return null
+  const { expired, daysLeft } = planState(plan)
+  const date = formatDate(istanbulDateOf(plan.endsAt))
+  const description = expired
+    ? 'Deneme süreniz veya aboneliğiniz bitti. Kayıtlarınız duruyor, yeni kayıt ekleyemez ve düzenleyemezsiniz.'
+    : plan.status === 'active'
+      ? `Aboneliğiniz geçerli. Abonelik bitişi: ${date}.`
+      : `Deneme süreniz sürüyor, ${daysLeft} gün kaldı. Deneme bitişi: ${date}.`
+
+  return (
+    <Card>
+      <CardHeader title="Planım" description={description} />
+      <div className="space-y-1 px-5 py-4 text-sm">
+        <p className="font-medium text-slate-900">Aylık ücret: {formatPrice(plan.monthlyPriceTry)}</p>
+        <p className="text-slate-500">Ödeme henüz açılmadı. Açılınca buradan abone olabileceksiniz.</p>
+      </div>
+    </Card>
   )
 }
 

@@ -8,7 +8,7 @@ import { AuthGate } from './AuthGate'
 const { signOut } = vi.hoisted(() => ({ signOut: vi.fn() }))
 vi.mock('../../data/api/gate', () => ({ signOut, goToLogin: vi.fn() }))
 
-const ayse = { id: 'a', name: 'Ayşe', email: 'ayse@example.com', canSignOut: true }
+const ayse = { id: 'a', name: 'Ayşe', email: 'ayse@example.com', canSignOut: true, plan: null }
 const open = vi.fn<AccountControls['open']>()
 const forgetDevice = vi.fn(async () => undefined)
 let status: SyncStatus

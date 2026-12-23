@@ -1,6 +1,6 @@
 import { CalendarDays, Download, Info, LayoutDashboard, LogOut, Menu, NotebookPen, Settings, Users, UtensilsCrossed, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useRepositories, useRepositoryQuery } from '../../data/context'
 import { useAccount } from './account-context'
 import { PageTransition } from '../ui/motion'
@@ -10,6 +10,7 @@ import { InstallPrompt } from './InstallPrompt'
 import { SyncBar, SyncIndicator } from './SyncStatus'
 import { ThemeSwitcher } from './ThemeSwitcher'
 import { downloadBackup, isBackupDue } from '../../lib/backup'
+import { planState } from '../../lib/plan'
 
 const navigation = [
   {
@@ -278,6 +279,27 @@ function BackupReminder() {
   )
 }
 
+/** Süre bittiyse veya bitmesine en çok 3 gün kaldıysa bildirir. */
+function PlanNotice() {
+  const plan = useAccount()?.plan
+  if (!plan) return null
+  const { expired, daysLeft } = planState(plan)
+  if (!expired && daysLeft > 3) return null
+  const text = expired
+    ? 'Deneme süreniz veya aboneliğiniz bitti. Kayıtlarınız duruyor; değişiklik yapamazsınız.'
+    : `${plan.status === 'active' ? 'Aboneliğiniz' : 'Deneme süreniz'} bitmek üzere: ${daysLeft} gün kaldı.`
+  return (
+    <aside aria-label="Plan durumu" className="border-b border-amber-200 bg-amber-50">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm text-amber-900 sm:px-6">
+        <p>{text}</p>
+        <Link to="/settings" className="inline-flex h-9 items-center rounded-md px-3 font-medium text-amber-900 hover:bg-amber-100 pointer-coarse:h-11">
+          Planım
+        </Link>
+      </div>
+    </aside>
+  )
+}
+
 export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
   const { pathname } = useLocation()
@@ -323,6 +345,7 @@ export function AppShell() {
       )}
       {isDemo && <BackupReminder />}
       <SyncBar />
+      <PlanNotice />
       <InstallPrompt />
       <ReminderPrompt />
       <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} isDemo={isDemo} persistent={persistent} />

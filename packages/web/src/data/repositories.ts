@@ -23,6 +23,7 @@ import type {
   MealPlan,
   MealPlanInput,
   MealType,
+  Plan,
   MealTypeInput,
   Measurement,
   MeasurementInput,
@@ -177,7 +178,7 @@ export interface DemoControls {
   importBackup(text: string): Promise<void>
 }
 
-export type AccountInfo = { id: string; name: string; email: string; canSignOut: boolean }
+export type AccountInfo = { id: string; name: string; email: string; canSignOut: boolean; /** `null`: abonelik kapalı. */ plan: Plan | null }
 
 /** Yalnızca API modunda bulunur. */
 export interface AccountControls {

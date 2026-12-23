@@ -63,6 +63,13 @@ export function formatDateTime(instant: string): string {
   return dateTimeFormat.format(new Date(instant))
 }
 
+const priceFormat = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' })
+
+/** `500` → `₺500,00` */
+export function formatPrice(value: number): string {
+  return priceFormat.format(value)
+}
+
 export function formatNumber(value: number, maximumFractionDigits = 1): string {
   return value.toLocaleString('tr-TR', { maximumFractionDigits })
 }

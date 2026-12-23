@@ -1,5 +1,12 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import type { Plan } from '@diyetgo/shared'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppProviders, AppRoutes } from '../../App'
+import { AccountContext } from '../../components/layout/account-context'
+import { MemoryStorage } from '../../data/demo/memory-storage'
+import { createDemoRepositories } from '../../data/demo/repositories'
+import { openDemoStore } from '../../data/demo/store'
 import { reportUpdate, resetUpdateState } from '../../lib/app-update'
 import { renderApp, fixDate } from '../../test-utils'
 
@@ -59,6 +66,40 @@ describe('Uygulama kabuğu', () => {
     renderSettings()
     expect(await screen.findByText(/Veriler yalnızca bu tarayıcıda tutulur/)).toBeDefined()
     expect(screen.getAllByRole('link', { name: 'Danışanlar' }).length).toBeGreaterThan(0)
+  })
+})
+
+describe('Ayarlar: planım', () => {
+  /** Ayarlar'ı verilen planla giriş yapılmış gibi açar. */
+  function renderWithPlan(plan: Plan) {
+    const opened = openDemoStore({ storage: new MemoryStorage() })
+    if (!opened.ok) throw new Error(opened.error.message)
+    render(
+      <AccountContext value={{ name: 'Ayşe', email: 'ayse@example.com', signOut: null, plan }}>
+        <AppProviders repositories={createDemoRepositories(opened.store)}>
+          <MemoryRouter initialEntries={['/settings']}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AppProviders>
+      </AccountContext>,
+    )
+  }
+
+  it.each([
+    ['trial', '2026-03-15T09:00:00.000Z', 'Deneme süreniz sürüyor, 5 gün kaldı. Deneme bitişi: 15 Mart 2026.'],
+    ['active', '2026-04-10T09:00:00.000Z', 'Aboneliğiniz geçerli. Abonelik bitişi: 10 Nisan 2026.'],
+    ['expired', '2026-03-01T09:00:00.000Z', 'Deneme süreniz veya aboneliğiniz bitti. Kayıtlarınız duruyor, yeni kayıt ekleyemez ve düzenleyemezsiniz.'],
+  ] as const)('%s durumunu, aylık ücreti ve ödemenin kapalı olduğunu gösterir', async (status, endsAt, text) => {
+    renderWithPlan({ status, endsAt, monthlyPriceTry: 500 })
+    expect(await screen.findByText(text)).toBeDefined()
+    expect(screen.getByText(/Aylık ücret: ₺500,00/)).toBeDefined()
+    expect(screen.getByText(/Ödeme henüz açılmadı/)).toBeDefined()
+  })
+
+  it('abonelik kapalıyken kart yoktur', async () => {
+    renderApp('/settings')
+    await screen.findByRole('heading', { name: 'Ayarlar' })
+    expect(screen.queryByText('Planım')).toBeNull()
   })
 })
 

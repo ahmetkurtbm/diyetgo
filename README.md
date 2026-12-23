@@ -130,6 +130,7 @@ Yerel veritabanı ve backend değişkenleri kökteki `.env` dosyasında tutulur;
 | `TEST_DATABASE_URL` | Test veritabanı (`diyetgo_test`). Testler yalnızca bunu kullanır; adı `_test` ile bitmezse testler başlamadan durur. |
 | `PORT` | API portu (varsayılan `3001`). |
 | `SIGNING_SECRET` | Yerelde boş bırakılır. Canlıda bu sitenin gate projesindeki `SIGNING_SECRET` ile aynı, en az 32 karakterlik değer; API yalnızca bununla imzalanmış isteği kabul eder. Her site için ayrı anahtar kullanılır. |
+| `PLAN_PRICE_TRY` | Aylık abonelik ücreti (TL). Boşsa abonelik kapalıdır; doluysa her hesap 14 gün denemeyle başlar, süre bitince kayıtlar salt okunur olur ve silinmez. Ödeme alma henüz yoktur. |
 
 ## Yerel veritabanı ve backend
 

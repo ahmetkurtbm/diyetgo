@@ -57,9 +57,9 @@ export function AuthGate({ controls, sync, children }: { controls: AccountContro
   }
   if (error !== undefined) return <ErrorState error={error} onRetry={retry} />
   if (!account) return <LoadingState label="Kayıtlarınız hazırlanıyor…" />
-  const { name, email, canSignOut } = account
+  const { name, email, canSignOut, plan } = account
   return (
-    <AccountContext value={{ name, email, signOut: canSignOut ? () => void requestSignOut() : null }}>
+    <AccountContext value={{ name, email, plan, signOut: canSignOut ? () => void requestSignOut() : null }}>
       {children}
       <Dialog
         open={notice === 'offline'}

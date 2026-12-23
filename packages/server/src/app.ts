@@ -5,6 +5,7 @@ import { ApiError, errorHandler } from './errors'
 import { IDENTITY_HEADER, LOCAL_USER, readIdentity } from './identity'
 import { deleteOwnerData, ownerIdFor } from './services/account'
 import { importBackup } from './services/import'
+import { assertWritable, planFor } from './services/plan'
 import { snapshot, sync } from './services/sync'
 
 /** İsteğin hangi hesap için gönderildiği (`/api/me` yanıtındaki `id`). */
@@ -15,9 +16,10 @@ const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
 /**
  * `signingSecret` varsa istekler yalnızca gate'ten kabul edilir; köken (CSRF) denetimi ve hız sınırı
  * gate'tedir. Yoksa yerel geliştirmedir: istekler yalnızca bu makineden gelebilir ve hepsi aynı deneme
- * hesabına aittir. Canlıda anahtarın dolu olduğunu `vercel.ts` denetler.
+ * hesabına aittir. Canlıda anahtarın dolu olduğunu `vercel.ts` denetler. `monthlyPriceTry` verilmezse
+ * abonelik kapalıdır: deneme süresi tutulmaz ve sınır yoktur.
  */
-export function createApp(db: Db, { signingSecret }: { signingSecret: string | undefined }) {
+export function createApp(db: Db, { signingSecret, monthlyPriceTry }: { signingSecret: string | undefined; monthlyPriceTry?: number }) {
   const app = express()
   app.disable('x-powered-by')
   // Sağlık verisi içeren yanıtlar tarayıcıda veya aradaki önbelleklerde saklanmasın; içerik türü tahmin edilmesin.
@@ -41,10 +43,11 @@ export function createApp(db: Db, { signingSecret }: { signingSecret: string | u
     res.locals.ownerId = await ownerIdFor(db, user)
     next()
   })
-  app.get('/api/me', (_req, res) => {
-    const { name, email } = res.locals.user
+  app.get('/api/me', async (_req, res) => {
+    const { authId, name, email } = res.locals.user
+    const plan = monthlyPriceTry === undefined ? null : await planFor(db, authId, monthlyPriceTry)
     // `id`, cihazdaki kopyanın kime ait olduğunu belirler. Yerelde gate olmadığı için çıkış da yoktur.
-    res.json({ id: res.locals.ownerId, name, email, canSignOut: signingSecret !== undefined })
+    res.json({ id: res.locals.ownerId, name, email, canSignOut: signingSecret !== undefined, plan })
   })
   // Cihaz, ekrandaki kayıtların kime ait olduğunu söyler. O tarayıcıda başka biri giriş yapmışsa hiçbir
   // şey okunmaz, yazılmaz veya silinmez.
@@ -58,9 +61,12 @@ export function createApp(db: Db, { signingSecret }: { signingSecret: string | u
   })
   // Yedek dosyası olduğu gibi gönderilir. Vercel 4,5 MB'tan büyük isteği zaten kabul etmez.
   app.post('/api/import', express.text({ type: 'application/json', limit: '4mb' }), async (req, res) => {
+    await assertWritable(db, res.locals.user.authId, monthlyPriceTry)
     res.json(await importBackup(db, res.locals.ownerId, typeof req.body === 'string' ? req.body : ''))
   })
   app.post('/api/sync', express.json({ limit: '4mb' }), async (req, res) => {
+    // Yalnızca yenileri alan istek süre bitse de çalışır.
+    if (req.body?.changes?.length > 0) await assertWritable(db, res.locals.user.authId, monthlyPriceTry)
     res.json(await sync(db, res.locals.ownerId, req.body))
   })
   app.get('/api/sync/snapshot', async (req, res) => {

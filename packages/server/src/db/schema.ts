@@ -63,6 +63,17 @@ export const users = pgTable('users', {
   ...stamps(),
 })
 
+/**
+ * Deneme süresi ve ödenmiş dönem. `users`'a bağlı değildir: "Verilerimi sil" `users` satırını siler,
+ * deneme baştan başlamamalıdır.
+ */
+export const subscriptions = pgTable('subscriptions', {
+  authId: text('auth_id').primaryKey(),
+  trialEndsAt: timestamptz('trial_ends_at').notNull(),
+  paidUntil: timestamptz('paid_until'),
+  ...stamps(),
+})
+
 /** Kaydın sahibi olan diyetisyen. Hesap, kayıtları varken silinemez. */
 const ownerId = () =>
   uuid('owner_id')
