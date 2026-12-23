@@ -8,7 +8,11 @@ import type {
   Appointment,
   AppointmentInput,
   AppointmentStatus,
+  BillingState,
   BookingSettings,
+  CheckoutInput,
+  DraftMeal,
+  DraftRequest,
   Client,
   ClientCondition,
   ClientConditionInput,
@@ -133,6 +137,8 @@ export interface MealPlanRepository {
   /** Öğünleri aynı planda başka günlere/öğünlere kopyalar; hedefte öğün varsa içerikler sonuna eklenir. */
   copyMeals(planId: string, input: CopyMealsInput): Promise<CopyMealsResult>
   addMeal(input: PlanMealInput): Promise<PlanMeal>
+  /** Taslaktaki öğünleri içerikleriyle birlikte tek seferde ekler. Hedefte aynı öğün varsa hiçbiri eklenmez. */
+  addMeals(planId: string, meals: DraftMeal[]): Promise<void>
   updateMeal(id: string, input: PlanMealInput): Promise<PlanMeal>
   /** Öğün, içerikleriyle birlikte silinir. */
   removeMeal(id: string): Promise<void>
@@ -248,6 +254,17 @@ export interface OnlineControls {
   /** Yakın ve gelecek randevuların görüşme bağlantıları. */
   meetings(): Promise<{ urls: Record<string, string>; lastUrl: string | null }>
   setMeeting(appointmentId: string, url: string | null): Promise<void>
+  /** `enabled` değilse düğme gösterilmez; `remaining` bu ay kalan taslak hakkıdır. */
+  ai(): Promise<{ enabled: boolean; remaining: number }>
+  draftPlan(input: DraftRequest): Promise<DraftMeal[]>
+  billing: {
+    state(): Promise<BillingState>
+    /** Kart formunun adresini verir. */
+    checkout(input: CheckoutInput): Promise<{ url: string }>
+    /** Durumu ödeme kuruluşuna sorar. */
+    refresh(): Promise<BillingState>
+    cancel(): Promise<BillingState>
+  }
   push: PushApi
 }
 export type AppointmentRequest = { id: string; clientId: string; startsAt: string; endsAt: string }

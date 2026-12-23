@@ -13,6 +13,7 @@ import {
   canAddPlanOrAppointment,
   canUseMealType,
   copyMealsInputSchema,
+  draftMealSchema,
   clientConditionInputSchema,
   clientGoalInputSchema,
   clientInputSchema,
@@ -534,6 +535,20 @@ export function createLocalRepositories(store: LocalStore, options: LocalOptions
           data.planMeals.push(meal)
           touchPlan(data, parsed.mealPlanId, ts)
           return meal
+        }),
+      addMeals: (planId, meals) =>
+        mutate((data, ts) => {
+          for (const input of meals) {
+            const { dayNumber, mealTypeId, items } = parse(draftMealSchema, input)
+            checkMeal(data, { mealPlanId: planId, dayNumber, mealTypeId, time: null, notes: null }, null)
+            const meal = { ...stamp(ts), mealPlanId: planId, dayNumber, mealTypeId, time: null, notes: null }
+            data.planMeals.push(meal)
+            for (const [sortOrder, { foodId, quantity }] of items.entries()) {
+              if (!canAddFoodToMeal(find(data.foods, foodId, 'Besin'))) throw new RepositoryError('validation', 'Arşivlenmiş besin öğüne eklenemez.')
+              data.planMealItems.push({ ...stamp(ts), planMealId: meal.id, foodId, quantity, sortOrder, notes: null })
+            }
+          }
+          touchPlan(data, planId, ts)
         }),
       updateMeal: (id, input) =>
         mutate((data, ts) => {

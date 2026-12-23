@@ -8,6 +8,7 @@ import { sendNotification } from 'web-push'
 import { z } from 'zod'
 import type { Db } from '../db/client'
 import { pushSubscriptions } from '../db/schema'
+import { pgErrorCode } from '../errors'
 
 export type PushMessage = { title: string; body: string; url: string; tag: string }
 type Subscription = { endpoint: string; p256dh: string; auth: string }
@@ -16,6 +17,8 @@ export type Push = { publicKey: string; send: (to: Subscription, message: PushMe
 
 /** Bildirim sunucuları göndereni bu adresle tanır. */
 export const SITE_URL = 'https://diyetgo-panel.vercel.app'
+/** API projesinin kendi adresi; ödeme formu site adresinden ayrı burada açılır. */
+export const API_URL = 'https://diyetgo-app.vercel.app'
 
 const MAX_DEVICES = 10
 const TIMEOUT_MS = 4000
@@ -88,6 +91,6 @@ export async function notify(db: Db, push: Push | null, authId: string, message:
     const failed = results.filter((r) => !gone.includes(r.id) && (r.status < 200 || r.status > 299))
     if (failed.length > 0) console.error(`Bildirim gönderilemedi: ${failed.map((r) => r.status).join(', ')}`)
   } catch (error) {
-    console.error('Bildirim gönderilemedi:', error instanceof Error ? error.message : 'bilinmeyen hata')
+    console.error('Bildirim gönderilemedi:', pgErrorCode(error) ?? (error instanceof Error ? error.name : 'bilinmeyen hata'))
   }
 }

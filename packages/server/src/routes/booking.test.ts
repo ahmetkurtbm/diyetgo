@@ -145,7 +145,7 @@ describe('randevu isteği', () => {
     const [pending] = (await naz.call('get', '/api/booking/requests')).body
     expect((await stranger.call('get', '/api/booking/requests')).body).toEqual([])
     await stranger.call('post', `/api/booking/requests/${pending.id}`, { accept: true }).expect(404)
-    await other.call('delete', `${other.base}/requests/${pending.id}`).expect(204)
+    await other.call('delete', `${other.base}/requests/${pending.id}`).expect(404)
     expect((await naz.call('get', '/api/booking/requests')).body).toHaveLength(1)
     expect((await other.call('get', other.base)).body.requests).toEqual([])
     await other.call('get', `${deniz.base}/slots`).expect(404)

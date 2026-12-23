@@ -73,7 +73,12 @@ Diyetisyenler için danışan, ölçüm, besin, beslenme planı, randevu ve besl
 - **Verilerimi sil (API modu):** Ayarlar ekranından, e-posta adresi yazılarak; diyetisyenin tüm kayıtları kalıcı olarak silinir. Giriş hesabı auth projesindedir, burada silinmez. Demo modunda hesap yoktur.
 - **Randevular:** Oluşturma, düzenleme, iptal, silme; çakışma kontrolü ve filtreler. İki cihaz çevrimdışıyken aynı saate randevu yazarsa eşitlemeden sonra uyarı gösterilir.
 - **Sürüm ve güncelleme:** Ayarlar'daki "Sürüm" bölümü yüklü sürümü (derleme zamanı) gösterir, açılınca yeni sürümü kendiliğinden denetler: yeni sürüm varsa "Yeni sürüme güncelle" düğmesi, yoksa "Güncelsiniz" yazar. Alttaki "yeni sürüm hazır" önerisini kaçıran veya kapatan kullanıcı güncellemeyi buradan yapabilir. Güncelleme sayfayı yeniler; kayıtlı veriler korunur.
-- **Randevu hatırlatıcıları:** Planlanmış her randevudan 1 saat önce ve randevu saatinde sistem bildirimi, ses (Web Audio ile üretilen kısa çan sesi) ve ekranda uyarı. Ayarlar'dan açılıp kapatılır, sesi denenir. Hatırlatıcılar uygulama (veya yüklü uygulama penceresi) açıkken çalışır; uygulama tamamen kapalıyken bildirim gelmez (sunucudan gönderilen bildirim henüz yok). iPhone/iPad'de sistem bildirimi için uygulamanın ana ekrana eklenmesi gerekir (iOS 16.4+).
+- **Randevu hatırlatıcıları:** Planlanmış her randevudan 1 saat önce ve randevu saatinde sistem bildirimi, ses (Web Audio ile üretilen kısa çan sesi) ve ekranda uyarı. Ayarlar'dan açılıp kapatılır, sesi denenir. Demo modunda hatırlatıcılar yalnızca uygulama açıkken çalışır. API modunda uygulama kapalıyken de telefona bildirim gelir (randevudan yaklaşık 1 saat önce, 15 dakika oynayabilir); bildirimde danışan adı yazmaz. iPhone/iPad'de sistem bildirimi için uygulamanın ana ekrana eklenmesi gerekir (iOS 16.4+).
+- **Danışan ekranı (API modu):** Danışan, tek kullanımlık davet bağlantısıyla bağlanır; gösterilen planlarını, ölçümlerini ve randevularını görür (`/danisan`).
+- **İnternetten randevu (API modu):** Diyetisyen çalışma saatlerini girer; bağlı danışan boş saat seçip istek gönderir, randevu diyetisyen onaylayınca oluşur.
+- **Görüntülü görüşme (API modu):** Randevuya diyetisyenin kendi Meet veya Zoom bağlantısı eklenir; iki taraf da "Görüşmeye katıl" ile açar.
+- **Yapay zekâ ile taslak (API modu):** Hedefe ve besin listesine göre 1-7 günlük liste taslağı. Yapay zekâ yalnızca listedeki besinlerden seçer, değerleri uygulama hesaplar; danışan bilgisi gönderilmez. Diyetisyen inceleyip eklemeden plana yazılmaz. Aylık hak: denemede 5, abonelikte 20; bütün hesaplar için toplam 300 (`services/ai-draft.ts`).
+- **Abonelik ödemesi (API modu):** iyzico ile aylık abonelik, büyük pakete geçiş ve iptal. Kart ve fatura bilgisi saklanmaz; durum yalnızca iyzico'ya sorularak yazılır.
 - **Hedefler:** Dönemli enerji ve makro hedefleri, geçmişin korunması, isteğe bağlı Mifflin-St Jeor tahmini.
 - **Ayarlar:** Öğün türleri ve demo verilerini sıfırlama.
 
@@ -134,7 +139,11 @@ Yerel veritabanı ve backend değişkenleri kökteki `.env` dosyasında tutulur;
 | `TEST_DATABASE_URL` | Test veritabanı (`diyetgo_test`). Testler yalnızca bunu kullanır; adı `_test` ile bitmezse testler başlamadan durur. |
 | `PORT` | API portu (varsayılan `3001`). |
 | `SIGNING_SECRET` | Yerelde boş bırakılır. Canlıda bu sitenin gate projesindeki `SIGNING_SECRET` ile aynı, en az 32 karakterlik değer; API yalnızca bununla imzalanmış isteği kabul eder. Her site için ayrı anahtar kullanılır. |
-| `PLANS_OPEN` | `1` ise abonelik açıktır (paketler ve fiyatlar: `shared/src/plan.ts`), değilse kapalıdır. Açıkken her hesap 14 gün denemeyle başlar, süre bitince kayıtlar salt okunur olur ve silinmez. Ödeme alma henüz yoktur; ödenen dönem ve paket `subscriptions.paid_until` ve `package` alanlarına elle yazılır. |
+| `PLANS_OPEN` | `1` ise abonelik açıktır (paketler ve fiyatlar: `shared/src/plan.ts`), değilse kapalıdır. Açıkken her hesap 14 gün denemeyle başlar, süre bitince kayıtlar salt okunur olur ve silinmez. |
+| `ANTHROPIC_API_KEY` | Yapay zekâ ile taslak. Boşsa düğme görünmez. |
+| `IYZICO_API_KEY`, `IYZICO_SECRET_KEY` | İnternetten ödeme (`PLANS_OPEN=1` de gerekir). Boşsa kapalıdır. Ürün ve ödeme planları ilk ödemede iyzico'da kendiliğinden açılır. |
+| `IYZICO_LIVE` | `1` yazılmadıkça iyzico'nun deneme ortamı kullanılır ve para çekilmez. |
+| `IYZICO_TESTERS` | Canlı sitede deneme ortamını kullanabilecek e-postalar (virgülle). Deneme kartları herkesçe bilindiği için diğer hesaplarda ödeme kapalı görünür. |
 | `VITE_OPERATOR_NAME`, `VITE_OPERATOR_ADDRESS`, `VITE_OPERATOR_EMAIL` | Web derlemesinde okunur: hizmeti veren kişi veya şirketin herkese görünen adı, adresi ve destek e-postası. Üçü de dolu değilse yasal metinler gösterilmez ve onay istenmez. |
 
 ## Yerel veritabanı ve backend
@@ -242,7 +251,7 @@ Tamamlanmayan işler:
   - Çıkış yapınca cihazdaki kopya silinir. Çıkış yapılmamış cihazda kayıtlar tarayıcıda durur.
   - Bir cihazda ilk açılış internet ister.
 - **Yayına alma ve KVKK:** Hesaplı sürüm deneme amacıyla yayında, veritabanı her gece yedekleniyor. Metinler, onay ve işlem kayıtları hazır; ancak metinler hukukçu onayından geçmedi ve barındırma yurt dışında. Bu yüzden gerçek kişisel veya sağlık verisi kullanılmamalıdır.
-- **Danışan hesapları:** Danışanın kendi verisini görmesi ve girmesi (danışan uygulaması) henüz yok; danışana şimdilik haftalık rapor görseli gönderilebilir.
+- **Gerçek ödeme:** iyzico bağlantısı yalnızca sahte sunucuyla denendi; önce deneme ortamı anahtarlarıyla, sonra şirket kurulunca canlı anahtarlarla denenmelidir.
 
 ## Yayın
 

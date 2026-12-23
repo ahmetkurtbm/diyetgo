@@ -6,6 +6,10 @@ import type { Db } from './db/client'
 import { ApiError, errorHandler, parse } from './errors'
 import { IDENTITY_HEADER, LOCAL_USER, readIdentity } from './identity'
 import { addStarterFoods, deleteOwnerData, ownerIdFor } from './services/account'
+import { draftPlan, draftsUsed, MONTHLY_LIMIT, type AskAi } from './services/ai-draft'
+import { publicBillingRoutes } from './routes/billing'
+import { billingState, cancelBilling, closeBilling, refreshBilling, startCheckout } from './services/billing'
+import type { Iyzico } from './services/iyzico'
 import { bookingSettings, decideRequest, pendingRequests, saveBookingSettings } from './services/booking'
 import { accessOf, inviteClient, planShare, revokeClient, setPlanShare } from './services/client-access'
 import { eraseClient } from './services/erase'
@@ -32,7 +36,7 @@ const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
  * hesabına aittir. Canlıda anahtarın dolu olduğunu `vercel.ts` denetler. `plansOpen` verilmezse
  * abonelik kapalıdır: deneme süresi tutulmaz ve sınır yoktur.
  */
-export function createApp(db: Db, { signingSecret, plansOpen = false, push = signingSecret ? createPush(signingSecret, SITE_URL) : null }: { signingSecret: string | undefined; plansOpen?: boolean; push?: Push | null }) {
+export function createApp(db: Db, { signingSecret, plansOpen = false, push = signingSecret ? createPush(signingSecret, SITE_URL) : null, askAi = null, billing = null }: { signingSecret: string | undefined; plansOpen?: boolean; push?: Push | null; askAi?: AskAi | null; billing?: { iyzico: Iyzico; /** API'nin kendi adresi; kart formu burada açılır. */ apiUrl: string; siteUrl: string; /** Deneme ortamını yalnızca bu e-postalar kullanabilir; `null`: herkes (yerel). */ testers: string[] | null } | null }) {
   /** Hesap değiştirilebiliyorsa aktif danışan sınırı; abonelik kapalıysa sınır yoktur. */
   const writableLimit = (authId: string) => (plansOpen ? assertWritable(db, authId) : Promise.resolve(null))
   const app = express()
@@ -48,6 +52,8 @@ export function createApp(db: Db, { signingSecret, plansOpen = false, push = sig
     await db.execute(sql`select 1`)
     res.json({ status: 'ok', database: 'ok' })
   })
+
+  if (billing) app.use('/api/billing', publicBillingRoutes(db, billing.siteUrl))
 
   // Buradan sonraki tüm uçlar giriş ister; servisler yalnızca giriş yapan diyetisyenin kayıtlarını görür.
   app.use('/api', async (req, res, next) => {
@@ -90,6 +96,8 @@ export function createApp(db: Db, { signingSecret, plansOpen = false, push = sig
     next()
   })
   app.delete('/api/account', async (_req, res) => {
+    // Verisini silen kişiden ödeme alınmaya devam edilmesin; iptal edilemezse silme de yapılmaz.
+    if (billing) await closeBilling(db, billing.iyzico, res.locals.user.authId)
     await deleteOwnerData(db, res.locals.ownerId)
     res.status(204).end()
   })
@@ -126,6 +134,45 @@ export function createApp(db: Db, { signingSecret, plansOpen = false, push = sig
     await setPlanShare(db, res.locals.ownerId, idOf(req), shared)
     res.json(await planShare(db, res.locals.ownerId, idOf(req)))
   })
+  // ---------- Abonelik ödemesi ----------
+  // Deneme ortamında herkesin bildiği kart numaraları geçerlidir; bedava paket alınamasın.
+  const iyzicoFor = ({ email }: { email: string }) =>
+    billing && plansOpen && (!billing.iyzico.sandbox || !billing.testers || billing.testers.includes(email.toLowerCase())) ? billing.iyzico : null
+  const iyzicoOrFail = (user: { email: string }) => {
+    const iyzico = iyzicoFor(user)
+    if (!iyzico) throw new ApiError('restricted', 'İnternetten ödeme henüz açılmadı.')
+    return iyzico
+  }
+  const stateFor = (user: { authId: string; email: string }) => billingState(db, iyzicoFor(user), user.authId)
+  app.get('/api/billing', async (_req, res) => {
+    res.json(await stateFor(res.locals.user))
+  })
+  app.post('/api/billing/checkout', express.json({ limit: '4kb' }), async (req, res) => {
+    const id = await startCheckout(db, iyzicoOrFail(res.locals.user), res.locals.user, `${billing!.apiUrl}/api/billing/return`, req.body ?? {})
+    res.json({ url: `${billing!.apiUrl}/api/billing/form/${id}` })
+  })
+  app.post('/api/billing/refresh', async (_req, res) => {
+    await refreshBilling(db, iyzicoOrFail(res.locals.user), res.locals.user.authId)
+    res.json(await stateFor(res.locals.user))
+  })
+  app.post('/api/billing/cancel', async (_req, res) => {
+    await cancelBilling(db, iyzicoOrFail(res.locals.user), res.locals.user.authId)
+    res.json(await stateFor(res.locals.user))
+  })
+
+  // ---------- Yapay zekâ ile taslak ----------
+  const draftLimit = async (authId: string) => (plansOpen && (await planFor(db, authId)).status !== 'active' ? MONTHLY_LIMIT.trial : MONTHLY_LIMIT.paid)
+  app.get('/api/ai', async (_req, res) => {
+    const { authId } = res.locals.user
+    res.json({ enabled: askAi !== null, remaining: askAi ? Math.max(0, (await draftLimit(authId)) - (await draftsUsed(db, authId))) : 0 })
+  })
+  app.post('/api/ai/draft', express.json({ limit: '128kb' }), async (req, res) => {
+    const { authId } = res.locals.user
+    if (!askAi) throw new ApiError('restricted', 'Yapay zekâ ile taslak henüz açılmadı.')
+    await writableLimit(authId)
+    res.json({ meals: await draftPlan(db, askAi, { ownerId: res.locals.ownerId, authId, limit: await draftLimit(authId) }, req.body ?? {}) })
+  })
+
   // ---------- İnternetten randevu ve görüntülü görüşme ----------
   const small = express.json({ limit: '8kb' })
   app.get('/api/booking', async (_req, res) => {

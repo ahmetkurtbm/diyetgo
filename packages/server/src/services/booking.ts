@@ -91,7 +91,8 @@ export async function requestsOfClient(db: Db, ownerId: string, clientId: string
 }
 
 export async function withdrawRequest(db: Db, ownerId: string, clientId: string, id: string): Promise<void> {
-  await db.delete(r).where(and(eq(r.id, id), eq(r.ownerId, ownerId), eq(r.clientId, clientId)))
+  const removed = await db.delete(r).where(and(eq(r.id, id), eq(r.ownerId, ownerId), eq(r.clientId, clientId))).returning({ id: r.id })
+  if (removed.length === 0) throw new ApiError('not_found', 'Bu istek yanıtlanmış veya geri çekilmiş. Sayfayı yenileyin.')
 }
 
 export async function pendingRequests(db: Db, ownerId: string) {
@@ -103,7 +104,7 @@ export async function pendingRequests(db: Db, ownerId: string) {
 export async function decideRequest(db: Db, push: Push | null, ownerId: string, id: string, accept: boolean): Promise<void> {
   const decided = await db.transaction(async (tx) => {
     const writer = createWriter(tx, ownerId, await lockAccount(tx, ownerId))
-    const [request] = await tx.select().from(r).where(and(eq(r.id, id), eq(r.ownerId, ownerId), isNull(r.declinedAt)))
+    const [request] = await tx.select().from(r).where(and(eq(r.id, id), eq(r.ownerId, ownerId), isNull(r.declinedAt))).for('update')
     if (!request) throw new ApiError('not_found', 'Bu istek geri çekilmiş veya yanıtlanmış.')
     if (!accept) {
       await tx.update(r).set({ declinedAt: sql`now()`, updatedAt: sql`now()` }).where(eq(r.id, id))

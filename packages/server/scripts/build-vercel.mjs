@@ -64,7 +64,7 @@ json(`${func}/.vc-config.json`, {
   launcherType: 'Nodejs',
   shouldAddHelpers: false,
   regions: ['fra1'],
-  maxDuration: 30,
+  maxDuration: 120,
 })
 json(`${output}/config.json`, {
   version: 3,

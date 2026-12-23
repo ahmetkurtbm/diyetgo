@@ -30,6 +30,7 @@ import { MealFormDialog } from './MealFormDialog'
 import { NutrientSummary } from './NutrientSummary'
 import { CopyMealsDialog, type CopySource } from './CopyMealsDialog'
 import { ExchangeGuide } from './ExchangeGuide'
+import { PlanDraftButton } from './PlanDraftDialog'
 import { PlanShareBar } from './PlanShareBar'
 import { PlanExportDialog } from './PlanExportDialog'
 import { TextDayEditor } from './TextDayEditor'
@@ -217,6 +218,14 @@ export function PlanDetailPage() {
           </>
         ) : (
         <>
+        <PlanDraftButton
+          planId={plan.id}
+          emptyDays={Array.from({ length: dayCount }, (_, i) => i + 1).filter((n) => n >= day && !meals.some((m) => m.dayNumber === n))}
+          foods={selectableFoods}
+          mealTypes={mealTypes}
+          usedMealTypeIds={new Set(meals.map((m) => m.mealTypeId))}
+          goal={findActiveGoal(goals, dayDate)}
+        />
         <Card className="mb-6">
           <CardHeader title={`${day}. gün toplamı`} description={formatLongDate(dayDate)} />
           <div className="px-5 py-4">

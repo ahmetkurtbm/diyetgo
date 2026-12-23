@@ -45,7 +45,8 @@ export const legalDocuments: LegalDocument[] = [
         heading: '2. İşlenen veriler',
         items: [
           'Hesap bilgileri: ad soyad, e-posta adresi, giriş ve oturum bilgileri. Google veya GitHub ile girerseniz bu hizmetlerin ilettiği ad ve e-posta.',
-          'Abonelik bilgileri: deneme ve abonelik bitiş tarihleri.',
+          'Abonelik bilgileri: paket, deneme ve abonelik bitiş tarihleri. Ödeme sırasında yazdığınız ad, telefon, T.C. kimlik numarası ve fatura adresi ödeme kuruluşuna iletilir, Diyetgo\'da saklanmaz. Kart bilgilerinizi yalnızca ödeme kuruluşu görür.',
+          'Bildirim açarsanız cihazınızın bildirim adresi.',
           'İşlem kayıtları: şartların onaylanması, kayıtların bir cihaza indirilmesi, yedek yüklenmesi ve silme işlemlerinin türü ve zamanı.',
           'Sizin girdiğiniz danışan kayıtları: kimlik ve iletişim bilgileri, doğum tarihi, cinsiyet, ölçümler, hastalık ve ilaç bilgileri, hedefler, beslenme planları, randevular ve notlar. Bunların bir bölümü sağlık verisidir ve özel nitelikli kişisel veri sayılır.',
         ],
@@ -66,7 +67,8 @@ export const legalDocuments: LegalDocument[] = [
       {
         heading: '5. Aktarım ve barındırma',
         paragraphs: [
-          'Verileriniz satılmaz ve reklam amacıyla paylaşılmaz. Hizmetin çalışması için şu altyapı sağlayıcıları kullanılır: uygulama sunucusu (Vercel), veritabanı (Neon), yedeklerin saklanması (GitHub), hesap e-postalarının gönderilmesi (Google).',
+          'Verileriniz satılmaz ve reklam amacıyla paylaşılmaz. Hizmetin çalışması için şu altyapı sağlayıcıları kullanılır: uygulama sunucusu (Vercel), veritabanı (Neon), yedeklerin saklanması (GitHub), hesap e-postalarının gönderilmesi (Google), telefon bildirimlerinin iletilmesi (tarayıcınızın sağlayıcısı: Google, Apple, Mozilla veya Microsoft), abonelik ödemesi (iyzico), yapay zekâ ile liste taslağı (Anthropic).',
+          'Yapay zekâya yalnızca enerji ve makro hedefi, öğün adları ve besin listesi gönderilir; danışanın adı, iletişim ve sağlık bilgileri gönderilmez. Bildirimlerde danışan adı yer almaz.',
           'Bu sağlayıcıların sunucuları yurt dışında bulunabilir. Yurt dışına aktarım, KVKK\'nın 9. maddesindeki koşullara tabidir. Yetkili kamu kurumlarının hukuka uygun talepleri dışında veriler başka kimseye verilmez.',
         ],
       },
@@ -120,7 +122,7 @@ export const legalDocuments: LegalDocument[] = [
         heading: '2. Hizmet',
         paragraphs: [
           'Diyetgo; danışan, ölçüm, hedef, beslenme planı ve randevu kaydı tutmanızı sağlayan bir çalışma aracıdır. Tıbbi cihaz değildir, tanı veya tedavi önermez.',
-          'Hazır listedeki temel besinlerin değerleri ABD Tarım Bakanlığı’nın USDA FoodData Central veritabanından alınmıştır; yemekler ve yerel ürünler yaklaşık değerlerdir ve listede işaretlidir. Hesaplanan enerji ve besin değerlerini kullanmadan önce kontrol etmek ve danışana verilecek plana karar vermek sizin mesleki sorumluluğunuzdadır.',
+          'Hazır listedeki temel besinlerin değerleri ABD Tarım Bakanlığı’nın USDA FoodData Central veritabanından alınmıştır; yemekler ve yerel ürünler yaklaşık değerlerdir ve listede işaretlidir. Yapay zekâ ile hazırlanan listeler taslaktır ve hatalı olabilir. Taslakları, hesaplanan enerji ve besin değerlerini kullanmadan önce kontrol etmek ve danışana verilecek plana karar vermek sizin mesleki sorumluluğunuzdadır.',
         ],
       },
       {
@@ -132,6 +134,7 @@ export const legalDocuments: LegalDocument[] = [
         items: [
           'Yeni hesaplar 14 günlük ücretsiz denemeyle başlar. Deneme için kart bilgisi istenmez.',
           'Paketler ve güncel aylık ücretler Ayarlar sayfasında gösterilir. Paketin danışan sınırı yalnızca aktif danışanları sayar. Abonelik siz başlatmadıkça ücret alınmaz.',
+          'Abonelik iyzico üzerinden ödenir ve siz iptal edene kadar her ay yenilenir. Ayarlar sayfasından istediğiniz zaman iptal edebilirsiniz; ödenmiş sürenin sonuna kadar kullanmaya devam edersiniz.',
           'Deneme veya abonelik bitince kayıtlarınız silinmez: görüntüleyebilir, indirebilir ve silebilirsiniz; yeni kayıt ekleyemez ve düzenleyemezsiniz.',
           'Ücret değişiklikleri önceden bildirilir ve yalnızca sonraki dönem için geçerlidir.',
         ],
@@ -185,7 +188,7 @@ export const legalDocuments: LegalDocument[] = [
           'Veri sorumlusu: ………………………………… (diyetisyenin adı soyadı veya unvanı), adres: …………………………………, iletişim: …………………………………',
           'Size beslenme danışmanlığı verebilmek için kimlik ve iletişim bilgileriniz, doğum tarihiniz, cinsiyetiniz, ölçümleriniz, beslenme alışkanlıklarınız ile paylaştığınız hastalık, ilaç ve tahlil bilgileriniz işlenir.',
           'Bilgiler sizden sözlü, yazılı veya elektronik olarak alınır; beslenme planı hazırlamak, gelişiminizi izlemek ve randevuları yürütmek için kullanılır.',
-          'Kayıtlar Diyetgo adlı uygulamada tutulur. Uygulamanın kullandığı sunucular yurt dışında bulunabilir. Bilgileriniz, kanunun gerektirdiği hâller dışında başka kimseyle paylaşılmaz.',
+          'Kayıtlar Diyetgo adlı uygulamada tutulur. Uygulamaya davetle bağlanırsanız planlarınızı, ölçümlerinizi ve randevularınızı kendi hesabınızdan görürsünüz. Uygulamanın kullandığı sunucular yurt dışında bulunabilir. Bilgileriniz, kanunun gerektirdiği hâller dışında başka kimseyle paylaşılmaz.',
           "KVKK'nın 11. maddesindeki haklarınızı (bilgi isteme, düzeltme, silme, itiraz ve diğerleri) yukarıdaki iletişim adresine başvurarak kullanabilirsiniz.",
         ],
       },

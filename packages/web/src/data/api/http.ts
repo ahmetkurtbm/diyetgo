@@ -8,7 +8,7 @@ const TIMEOUT = 'Sunucu zamanında yanıt vermedi. Bağlantınızı kontrol edip
 /** Yanıt gelmeyen istek sonsuza dek beklemesin. */
 const REQUEST_TIMEOUT_MS = 30_000
 
-type ErrorBody = { error?: { code?: string; message?: string } }
+type ErrorBody = { error?: { code?: string; message?: string; fieldErrors?: Record<string, string> } }
 
 export type Request = <T>(method: 'GET' | 'POST' | 'DELETE', path: string, options?: { json?: string; timeoutMs?: number }) => Promise<T>
 
@@ -38,7 +38,7 @@ export function createRequest({ baseUrl = '/api', fetch: fetchFn = (input, init)
     // Sunucu veya gate geçici olarak yanıt veremiyor; değişiklikler cihazda bekler.
     if (response.status >= 500 || response.status === 429) throw new RepositoryError('offline', error?.message ?? UNREACHABLE)
     const code = ERROR_CODES.has(error?.code as RepositoryErrorCode) ? (error!.code as RepositoryErrorCode) : 'validation'
-    throw new RepositoryError(code, error?.message ?? 'Beklenmeyen bir sunucu hatası oluştu.')
+    throw new RepositoryError(code, error?.message ?? 'Beklenmeyen bir sunucu hatası oluştu.', { fieldErrors: error?.fieldErrors })
   }
 }
 

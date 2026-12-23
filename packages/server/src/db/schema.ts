@@ -12,7 +12,7 @@
  * - Giriş ve parola burada tutulmaz; onlar auth projesindedir. `users` yalnızca auth'taki hesabı
  *   buradaki kayıtlara bağlar.
  */
-import type { WeeklyQuota } from '@diyetgo/shared'
+import type { PlanPackageId, WeeklyQuota } from '@diyetgo/shared'
 import { sql } from 'drizzle-orm'
 import {
   boolean,
@@ -73,6 +73,45 @@ export const subscriptions = pgTable('subscriptions', {
   paidUntil: timestamptz('paid_until'),
   /** Ödenen paket (`PLAN_PACKAGES` kimliği). */
   package: text('package'),
+  ...stamps(),
+})
+
+/**
+ * iyzico aboneliği. `sandbox`: deneme ortamında açılmış; canlıya geçince bu satırlar yok sayılır, çünkü
+ * kodları canlı ortamda bulunmaz.
+ */
+export const billing = pgTable('billing', {
+  authId: text('auth_id').primaryKey(),
+  reference: text('reference').notNull(),
+  package: text('package').$type<PlanPackageId>().notNull(),
+  status: text('status').$type<'active' | 'unpaid' | 'canceled'>().notNull(),
+  sandbox: boolean('sandbox').notNull(),
+  ...stamps(),
+})
+
+/** Açılmış ödeme formları. Ödenince veya süresi geçince silinir. */
+export const billingCheckouts = pgTable(
+  'billing_checkouts',
+  {
+    id: id(),
+    authId: text('auth_id').notNull(),
+    package: text('package').$type<PlanPackageId>().notNull(),
+    token: text('token').notNull(),
+    html: text('html'),
+    expiresAt: timestamptz('expires_at').notNull(),
+    /** Kişi bu arada verilerini silmiş: form yine de ödenirse abonelik iptal edilir. */
+    abandoned: boolean('abandoned').notNull().default(false),
+    sandbox: boolean('sandbox').notNull(),
+    ...stamps(),
+  },
+  (t) => [index('billing_checkouts_auth_id_idx').on(t.authId)],
+)
+
+/** İptal edilmesi gereken abonelikler; iyzico iptali kabul edince silinir. */
+export const billingCancellations = pgTable('billing_cancellations', {
+  reference: text('reference').primaryKey(),
+  authId: text('auth_id').notNull(),
+  sandbox: boolean('sandbox').notNull(),
   ...stamps(),
 })
 
@@ -369,6 +408,17 @@ export const appointmentRequests = pgTable(
     ...stamps(),
   },
   (t) => [index('appointment_requests_owner_starts_at_idx').on(t.ownerId, t.startsAt), ownedBy(t.ownerId, t.clientId, clients, 'cascade')],
+)
+
+/** Yapay zekâ taslağı sayısı, ay başına. Hesap verisi silinse de kalır; silip açarak hak yenilenmez. */
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    authId: text('auth_id').notNull(),
+    month: text('month').notNull(),
+    used: integer('used').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.authId, t.month] })],
 )
 
 /** Bildirim gönderilecek cihazlar; diyetisyen ve danışan için ortaktır. */

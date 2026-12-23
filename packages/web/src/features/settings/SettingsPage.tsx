@@ -16,6 +16,7 @@ import { applyUpdate, checkForUpdate, subscribeUpdate, updateReady, type UpdateC
 import { downloadBackup } from '../../lib/backup'
 import { saveBlob } from '../../lib/files'
 import { legalDocuments, operator } from '../legal/legal-content'
+import { BillingSection } from './BillingSection'
 import { BookingSection } from './BookingSection'
 import { RemindersSection } from '../reminders/ReminderControls'
 import { formatDate, formatDateTime, formatPrice, today } from '../../lib/format'
@@ -45,6 +46,7 @@ export function SettingsPage() {
 
 /** Abonelik durumu (yalnızca abonelik açıkken). */
 function PlanSection() {
+  const { online } = useRepositories()
   const plan = useAccount()?.plan
   if (!plan) return null
   const { expired, daysLeft } = planState(plan)
@@ -71,7 +73,7 @@ function PlanSection() {
           ))}
         </ul>
         <p className="text-slate-500">Bütün özellikler her pakette vardır. Arşivlenen danışanlar sayılmaz; deneme süresinde danışan sınırı yoktur.</p>
-        <p className="text-slate-500">Ödeme henüz açılmadı. Açılınca buradan abone olabileceksiniz.</p>
+        {online && <BillingSection online={online} plan={plan} />}
       </div>
     </Card>
   )
@@ -542,7 +544,7 @@ function DeleteDataSection() {
     <Card>
       <CardHeader
         title="Verilerimi sil"
-        description="Tüm danışan, ölçüm, plan, randevu, besin ve tarif kayıtlarınız kalıcı olarak silinir. Bu işlem geri alınamaz. Giriş hesabınız açık kalır."
+        description="Tüm danışan, ölçüm, plan, randevu, besin ve tarif kayıtlarınız kalıcı olarak silinir. Aboneliğiniz varsa iptal edilir. Bu işlem geri alınamaz. Giriş hesabınız açık kalır."
         actions={
           <Button variant="danger" size="sm" onClick={() => setConfirming(true)}>
             <Trash2 aria-hidden className="size-4" />

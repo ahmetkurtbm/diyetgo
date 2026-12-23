@@ -2,6 +2,9 @@
 import { attachDatabasePool } from '@vercel/functions'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createApp } from './app'
+import { iyzicoFromEnv } from './services/iyzico'
+import { API_URL, SITE_URL } from './services/push'
+import { createAskAi } from './services/ai-draft'
 import { createDb } from './db/client'
 
 const databaseUrl = process.env.DATABASE_URL
@@ -21,7 +24,10 @@ function liveApp() {
   // Neon uykuya geçerken boştaki bağlantıyı kapatır; yakalanmazsa sunucu çöker.
   db.$client.on('error', (error) => console.error('Boştaki veritabanı bağlantısı kapandı:', error.message))
   attachDatabasePool(db.$client)
-  return createApp(db, { signingSecret, plansOpen: process.env.PLANS_OPEN?.trim() === '1' })
+  // Anahtar yoksa yapay zekâ düğmesi hiç görünmez.
+  const iyzico = iyzicoFromEnv(process.env)
+  const aiKey = process.env.ANTHROPIC_API_KEY?.trim()
+  return createApp(db, { signingSecret, plansOpen: process.env.PLANS_OPEN?.trim() === '1', askAi: aiKey ? createAskAi(aiKey) : null, billing: iyzico && { iyzico, apiUrl: API_URL, siteUrl: SITE_URL, testers: (process.env.IYZICO_TESTERS ?? '').toLowerCase().split(',').map((e) => e.trim()) } })
 }
 
 export default liveApp()

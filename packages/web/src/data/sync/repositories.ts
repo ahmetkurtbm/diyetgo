@@ -2,7 +2,7 @@
  * Hesaplı sürüm: ekranlar cihazdaki kopyayla çalışır, değişiklikler arka planda sunucuyla eşitlenir.
  * İnternet yokken de her şey kaydedilir; bağlantı gelince sırayla gönderilir.
  */
-import { clientLimitMessage, PLAN_EXPIRED_MESSAGE, planPackage, type Plan } from '@diyetgo/shared'
+import { clientLimitMessage, PLAN_EXPIRED_MESSAGE, planPackage, type DraftMeal, type Plan } from '@diyetgo/shared'
 import { BACKUP_VERSION } from '@diyetgo/shared/backup'
 import { planState } from '../../lib/plan'
 import { createRequest } from '../api/http'
@@ -16,6 +16,10 @@ import { openSyncedStore, type Message, type SyncedStore } from './store'
 const OPEN_TIMEOUT_MS = 4_000
 /** Art arda yapılan değişiklikler tek istekte gitsin. */
 const SAVE_DELAY_MS = 800
+/** Yapay zekâ yanıtı uzun sürebilir. */
+const DRAFT_TIMEOUT_MS = 115_000
+/** Ödeme kuruluşuna birkaç istek gidebilir. */
+const BILLING_TIMEOUT_MS = 60_000
 /** Uygulama açık dururken başka cihazdaki değişiklikler bu aralıkla alınır; ekrana dönünce hemen alınır. */
 const REFRESH_MS = 10 * 60_000
 const RETRY_MS = [5_000, 15_000, 60_000]
@@ -411,6 +415,15 @@ export function createSyncedRepositories(options: SyncedOptions = {}): Repositor
     },
     meetings: () => forAccount(() => request('GET', '/meetings')),
     setMeeting: (id, url) => afterSync(() => request('POST', `/meetings/${encodeURIComponent(id)}`, { json: JSON.stringify({ url }) })),
+    billing: {
+      state: () => forAccount(() => request('GET', '/billing')),
+      checkout: (input) => forAccount(() => request('POST', '/billing/checkout', { json: JSON.stringify(input), timeoutMs: BILLING_TIMEOUT_MS })),
+      refresh: () => forAccount(() => request('POST', '/billing/refresh', { timeoutMs: BILLING_TIMEOUT_MS })),
+      cancel: () => forAccount(() => request('POST', '/billing/cancel', { timeoutMs: BILLING_TIMEOUT_MS })),
+    },
+    ai: () => forAccount(() => request('GET', '/ai')),
+    // Yeni eklenen besinler de seçilebilsin; yanıt bir dakikayı bulabilir.
+    draftPlan: async (input) => (await afterSync(() => request<{ meals: DraftMeal[] }>('POST', '/ai/draft', { json: JSON.stringify(input), timeoutMs: DRAFT_TIMEOUT_MS }))).meals,
     push: createPushApi(request),
   }
 

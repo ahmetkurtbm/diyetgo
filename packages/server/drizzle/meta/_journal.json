@@ -113,6 +113,20 @@
       "when": 1798042996099,
       "tag": "0015_booking_and_push",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798043509002,
+      "tag": "0016_ai_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798044339104,
+      "tag": "0017_billing",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,8 @@
 import { attachDatabasePool } from '@vercel/functions'
 import { handleSchedule } from '@vercel/schedules'
 import { createDb } from './db/client'
+import { refreshDueBilling } from './services/billing'
+import { iyzicoFromEnv } from './services/iyzico'
 import { createPush, SITE_URL } from './services/push'
 import { sendReminders } from './services/reminders'
 
@@ -14,6 +16,9 @@ db.$client.on('error', (error) => console.error('Boştaki veritabanı bağlantı
 attachDatabasePool(db.$client)
 const push = createPush(SIGNING_SECRET.trim(), SITE_URL)
 
+const iyzico = iyzicoFromEnv(process.env)
+
 export const POST = handleSchedule(async () => {
   console.log(`Hatırlatılan randevu: ${await sendReminders(db, push)}`)
+  if (iyzico) console.log(`Sorulan abonelik: ${await refreshDueBilling(db, iyzico)}`)
 })
