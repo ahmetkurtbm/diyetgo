@@ -1,5 +1,5 @@
 /** Demo uygulamasından alınan yedeği diyetisyenin hesabına ekler. Var olan kayıtlara dokunmaz. */
-import { istanbulDateOf, isMealTypeNameTaken, USDA_SOURCE_PREFIX } from '@diyetgo/shared'
+import { istanbulDateOf, isMealTypeNameTaken, LIMITS, USDA_SOURCE_PREFIX } from '@diyetgo/shared'
 import { parseBackup, REFERENCES } from '@diyetgo/shared/backup'
 import type { SeedData } from '@diyetgo/shared/seed'
 import { and, eq, isNull, like, or } from 'drizzle-orm'
@@ -43,13 +43,33 @@ const foodKey = (food: { name: string; brand: string | null; baseUnit: string; e
 const isListFood = (food: { isSample: boolean; source: string | null; recipeYieldG: number | null }) =>
   food.recipeYieldG === null && (food.isSample || food.source?.startsWith(USDA_SOURCE_PREFIX) === true)
 
+type Ordered = { id: string; sortOrder: number }
+
+/**
+ * Dosyadaki öğünlerin hesaptaki sırası. Sıra numaraları iki yerde farklı aralıklarda olabilir; yeni öğün,
+ * dosyada kendisinden önce gelen öğünün hemen ardına yerleşir. Ortak öğün yoksa dosyadaki sıra kalır.
+ */
+export function orderNewMealTypes(incoming: Ordered[], existing: Ordered[]): Map<string, number> {
+  const known = new Map(existing.map((type) => [type.id, type.sortOrder]))
+  const sorted = [...incoming].sort((a, b) => a.sortOrder - b.sortOrder)
+  const first = sorted.find((type) => known.has(type.id))
+  const orders = new Map<string, number>()
+  let previous = first ? Math.max(0, known.get(first.id)! - 1) : null
+  for (const type of sorted) {
+    const order: number = known.get(type.id) ?? (previous === null ? type.sortOrder : previous)
+    orders.set(type.id, order)
+    if (previous !== null) previous = known.has(type.id) ? Math.min(order + 1, LIMITS.sortOrder) : order
+  }
+  return orders
+}
+
 /**
  * Hesapta bulunmayan kayıtları ekler. Dosyadaki kimlik hesapta zaten varsa korunur (hesaptan alınan
  * yedek); yoksa `idFor` hesaptaki karşılığını verir.
  */
 export async function addRecords(tx: Tx, ownerId: string, data: SeedData, idFor: (ownerId: string, name: Name, id: string) => string) {
   const writer = createWriter(tx, ownerId, await lockAccount(tx, ownerId))
-  const mealTypes = await tx.select({ id: t.mealTypes.id, name: t.mealTypes.name }).from(t.mealTypes).where(eq(t.mealTypes.ownerId, ownerId))
+  const mealTypes = await tx.select({ id: t.mealTypes.id, name: t.mealTypes.name, sortOrder: t.mealTypes.sortOrder }).from(t.mealTypes).where(eq(t.mealTypes.ownerId, ownerId))
 
   const ids = new Map<string, string>()
   const newId = (name: Name, id: string) => ids.get(`${name}:${id}`)!
@@ -76,6 +96,7 @@ export async function addRecords(tx: Tx, ownerId: string, data: SeedData, idFor:
     const same = mealTypes.some((m) => m.id === ids.get(key)) ? undefined : mealTypes.find((m) => isMealTypeNameTaken([m], name, null))
     if (same) ids.set(key, same.id)
   }
+  const mealTypeOrder = orderNewMealTypes(data.mealTypes.map((type) => ({ id: newId('mealTypes', type.id), sortOrder: type.sortOrder })), mealTypes)
 
   const added = new Map<Name, Set<string>>()
   let total = 0
@@ -86,6 +107,7 @@ export async function addRecords(tx: Tx, ownerId: string, data: SeedData, idFor:
       .map((record) => {
         const row: Row = { ...record, id: newId(name, record.id) }
         for (const [, field, target] of references) row[field] = newId(target, record[field] as string)
+        if (name === 'mealTypes') row.sortOrder = mealTypeOrder.get(row.id)
         return row
       })
       .filter((row) => !partOf || added.get(partOf.parent)!.has(row[partOf.field] as string))

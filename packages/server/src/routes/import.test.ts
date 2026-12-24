@@ -55,6 +55,16 @@ describe('yedek aktarımı', () => {
     expect(counts.rows[0]).toEqual({ meals: seed.planMeals.length, items: seed.planMealItems.length })
   })
 
+  it('öğünler yedek aktarılınca da günün sırasında kalır', async () => {
+    const { http } = await signUp()
+    const names = async () => (await recordsOf<{ name: string; sortOrder: number }>(http, 'mealTypes')).sort((a, b) => a.sortOrder - b.sortOrder).map((m) => m.name)
+    const day = ['Kahvaltı', 'Ara öğün 1', 'Öğle', 'Ara öğün 2', 'Akşam', 'Gece ara öğünü']
+    expect(await names()).toEqual(day)
+    const extra = { ...seed.mealTypes[0]!, id: 'a1b2c3d4-0000-4000-8000-000000000003', name: 'Spor sonrası', sortOrder: 5 }
+    await send(http, backup({ ...seed, mealTypes: [...seed.mealTypes, extra] })).expect(200)
+    expect(await names()).toEqual([...day.slice(0, 5), 'Spor sonrası', 'Gece ara öğünü'])
+  })
+
   it('aynı yedek yeniden yüklenince kayıtlar çoğalmaz ve sonradan yapılan değişiklikler korunur', async () => {
     const user = await signUp()
     const { http } = user

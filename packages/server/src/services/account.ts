@@ -24,13 +24,14 @@ import { isClientAccount } from './client-access'
 import { recordEvent } from './events'
 import { createWriter, lockAccount, ownId } from './records'
 
-/** Yeni diyetisyen hesabı bu öğün türleriyle başlar. */
+/** Yeni diyetisyen hesabı bu öğün türleriyle başlar. Adlar demodakiyle aynıdır; yedek aktarılınca eşleşirler. */
 export const DEFAULT_MEAL_TYPES = [
   { name: 'Kahvaltı', sortOrder: 10 },
-  { name: 'Ara öğün (sabah)', sortOrder: 20 },
+  { name: 'Ara öğün 1', sortOrder: 20 },
   { name: 'Öğle', sortOrder: 30 },
-  { name: 'Ara öğün (ikindi)', sortOrder: 40 },
+  { name: 'Ara öğün 2', sortOrder: 40 },
   { name: 'Akşam', sortOrder: 50 },
+  { name: 'Gece ara öğünü', sortOrder: 60 },
 ] as const
 
 /** Hazır besinler, demo yedeğindeki karşılıklarıyla aynı kimliği alır; sonradan aktarılınca çoğalmaz. */

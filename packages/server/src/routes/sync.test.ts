@@ -535,9 +535,9 @@ describe('hesaplar', () => {
     const { a, b, settle } = await twoDevices()
     const seed = createSeedData('2031-05-01')
     const result = await a.repos.account!.importBackup(JSON.stringify({ version: 7, seededAt: '2031-05-01T09:00:00.000Z', data: seed }))
-    // Hazır besinler ve aynı adlı üç öğün türü (Kahvaltı, Öğle, Akşam) hesapta zaten vardır.
+    // Hazır besinler ve öğün türlerinin hepsi hesapta zaten vardır.
     const total = Object.values(seed).reduce((sum, records) => sum + records.length, 0)
-    const existing = createStarterFoods('2031-05-01').length + 3
+    const existing = createStarterFoods('2031-05-01').length + seed.mealTypes.length
     expect(result).toEqual({ added: total - existing, existing })
     await settle()
     expect(await b.repos.clients.list({ includeArchived: true })).toHaveLength(seed.clients.length)
