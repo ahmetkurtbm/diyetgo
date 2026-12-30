@@ -8,17 +8,6 @@ export const A4_PT = { width: 595.28, height: 841.89 } as const
 
 export type PdfPage = { jpeg: Uint8Array; width: number; height: number }
 
-/**
- * Tarayıcılar canvas alanını sınırlar (iPhone/iPad Safari yaklaşık 16,7 milyon piksel); aşılırsa çizim
- * boş veya başarısız olur. Büyük çizimlerde ölçek, toplam alan güvenli sınırın altında kalacak kadar
- * düşürülür (en fazla `max`; okunabilir kalsın diye en az `MIN_RENDER_SCALE`).
- */
-export const MAX_CANVAS_PIXELS = 12_000_000
-export const MIN_RENDER_SCALE = 0.6
-export function renderScale(width: number, height: number, max = 2): number {
-  return Math.max(MIN_RENDER_SCALE, Math.min(max, Math.sqrt(MAX_CANVAS_PIXELS / (width * height))))
-}
-
 const encoder = new TextEncoder()
 
 /** `pages` boşsa hata verir. Dönen bayt dizisi `application/pdf` olarak kaydedilir. */
@@ -74,19 +63,25 @@ export function buildPdf(pages: readonly PdfPage[]): Uint8Array<ArrayBuffer> {
   return out
 }
 
+/** Sayfanın en az bu kadarı dolmuyorsa daha küçük parçalardan bölünür. */
+const MIN_FILL = 0.6
+
 /**
- * Uzun içeriği sayfalara böler. `bottoms` bölünmemesi istenen blokların alt kenarlarıdır (px, artan
- * sırada); her sayfa mümkün olduğunca son sığan blok kenarında biter. Sığmayan tek bir blok sayfa
- * yüksekliğinden büyükse sayfa sınırında kesilir. İlk sayfanın yüksekliği farklı olabilir.
+ * Uzun içeriği sayfalara böler. `levels` bölünebilecek yerlerdir (px): önce tercih edilenler (öğün
+ * sonları), sonra daha ince olanlar (seçenek, satır sonları). Sayfayı yeterince dolduran ilk düzey
+ * kullanılır; hiçbiri doldurmuyorsa en aşağıdaki sığan yer. Sığan yer yoksa sayfa sınırında kesilir.
+ * İlk sayfanın yüksekliği farklı olabilir.
  */
-export function pageCuts(bottoms: readonly number[], total: number, pageHeight: number, firstHeight = pageHeight): [from: number, to: number][] {
+export function pageCuts(levels: readonly (readonly number[])[], total: number, pageHeight: number, firstHeight = pageHeight): [from: number, to: number][] {
   const pages: [number, number][] = []
   let start = 0
   for (let height = firstHeight; total - start > height; height = pageHeight) {
-    const limit = start + height
-    const fit = bottoms.filter((b) => b > start && b <= limit)
-    const end = fit.length > 0 ? Math.max(...fit) : limit
-    pages.push([start, end])
+    const from = start
+    const limit = from + height
+    const ends = levels.map((level) => Math.max(from, ...level.filter((b) => b <= limit)))
+    const best = Math.max(from, ...ends)
+    const end = ends.find((e) => e - from >= height * MIN_FILL) ?? (best > from ? best : limit)
+    pages.push([from, end])
     start = end
   }
   pages.push([start, total])

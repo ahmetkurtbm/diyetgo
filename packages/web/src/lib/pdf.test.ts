@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { A4_PT, buildPdf, MAX_CANVAS_PIXELS, MIN_RENDER_SCALE, pageCuts, renderScale } from './pdf'
+import { A4_PT, buildPdf, pageCuts } from './pdf'
 
 const text = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes)
 
@@ -39,38 +39,38 @@ describe('buildPdf', () => {
 })
 
 describe('pageCuts', () => {
-  it('tek sayfaya sığıyorsa bölmez', () => expect(pageCuts([100, 200], 300, 1000)).toEqual([[0, 300]]))
+  it('tek sayfaya sığıyorsa bölmez', () => expect(pageCuts([[100, 200]], 300, 1000)).toEqual([[0, 300]]))
 
   it('sayfayı sığan son blok kenarında keser', () => {
-    expect(pageCuts([300, 600, 900, 1200, 1500], 1700, 1000)).toEqual([
+    expect(pageCuts([[300, 600, 900, 1200, 1500]], 1700, 1000)).toEqual([
       [0, 900],
       [900, 1700],
     ])
   })
 
   it('ilk sayfanın yüksekliği farklı olabilir', () => {
-    expect(pageCuts([300, 600, 900, 1200, 1500], 1500, 700, 1000)).toEqual([
+    expect(pageCuts([[300, 600, 900, 1200, 1500]], 1500, 700, 1000)).toEqual([
       [0, 900],
       [900, 1500],
     ])
   })
 
   it('sayfadan büyük tek blok sayfa sınırında kesilir', () => {
-    expect(pageCuts([2500], 2500, 1000)).toEqual([
+    expect(pageCuts([[2500]], 2500, 1000)).toEqual([
       [0, 1000],
       [1000, 2000],
       [2000, 2500],
     ])
   })
-})
 
-describe('renderScale', () => {
-  it('kısa belgede tam ölçeği korur, uzun belgede canvas alanını güvenli sınırın altında tutur', () => {
-    expect(renderScale(794, 1500)).toBe(2)
-    const scale = renderScale(794, 30_000)
-    expect(scale).toBeLessThan(2)
-    expect(794 * scale * (30_000 * scale)).toBeLessThanOrEqual(MAX_CANVAS_PIXELS * 1.0001)
-    // Çok uzun belgede bile alt sınırın altına inmez (okunaklı kalsın).
-    expect(renderScale(794, 200_000)).toBe(MIN_RENDER_SCALE)
+  it('öğün sayfayı doldurmuyorsa seçenek, o da yoksa satır sonundan böler; içerik eksilmez', () => {
+    const blocks = [200, 1800, 2000]
+    const lines = Array.from({ length: 53 }, (_, i) => 230 + i * 30)
+    expect(pageCuts([blocks, [950, 1700], lines], 2000, 1000)).toEqual([
+      [0, 950],
+      [950, 1800],
+      [1800, 2000],
+    ])
+    expect(pageCuts([blocks, [], lines], 2000, 1000)[0]).toEqual([0, 980])
   })
 })

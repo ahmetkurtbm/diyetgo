@@ -2,13 +2,14 @@
  * Planın PDF/önizleme görünümü: A4 genişliğinde, temaya göre renkli belge.
  * Boyutlar piksel olarak sabittir (A4 = 794 px genişlik) ki PDF çıktısı ekrana göre değişmesin.
  * `data-pdf-block` işaretli öğeler sayfa kesilirken bölünmez (bkz. `pageCuts`); değeri, sayfa bu bloğun
- * önünden kesilirse üstte yazılacak gün başlığıdır (günün ilk bloğunda boştur).
+ * önünden kesilirse üstte yazılacak gün başlığıdır (günün ilk bloğunda boştur). Sayfaya sığmayan uzun
+ * öğün `data-pdf-line` satırlarından bölünür ("option": bir seçeneğin son satırı); devamında `data-pdf-name` yazılır.
  */
 import { foldTurkish, recommendationIcon, type PlanDocument, type PlanDocumentMeal, type RecommendationIcon } from '@diyetgo/shared'
 import { Apple, Bean, Carrot, Coffee, Fish, GlassWater, Leaf, Salad, Soup, Utensils, type LucideIcon } from 'lucide-react'
 import { forwardRef, type CSSProperties } from 'react'
 import { type PdfTheme } from '../../lib/pdf-themes'
-import { COVER_ART_PX, COVER_PX, coverUrl, PAGE_PX, SIDE_PX } from '../../lib/plan-decor'
+import { COVER_ART_HEIGHT_PX, COVER_ART_PX, COVER_PX, coverUrl, PAGE_PX, SIDE_PX } from '../../lib/plan-decor'
 
 const RECOMMENDATION_ICONS: Record<RecommendationIcon, LucideIcon> = { water: GlassWater, fish: Fish, vegetable: Carrot, legume: Bean, flower: Leaf }
 
@@ -19,6 +20,15 @@ function mealIcon(name: string): LucideIcon {
   if (/ogle/.test(text)) return Salad
   if (/aksam/.test(text)) return Soup
   return Utensils
+}
+
+/** "2. Seçenek" gibi bir başlık satırı. */
+const isOptionTitle = (line: string | undefined) => line !== undefined && /^\d+\s*[.)]?\s*secenek/.test(foldTurkish(line))
+
+/** Satırdan sonra sayfa bölünebilir mi: seçenek başlığı altındakilerden ayrılmaz. */
+function breakAfter(lines: readonly string[], i: number): string | undefined {
+  if (isOptionTitle(lines[i])) return undefined
+  return isOptionTitle(lines[i + 1]) ? 'option' : 'line'
 }
 
 /** "Kahvaltı · 08:00" gibi başlıkları iki parçaya ayırır. */
@@ -93,14 +103,14 @@ function Meal({ meal, icon, theme }: { meal: PlanDocumentMeal; icon?: LucideIcon
         <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
           {meal.rows
             ? meal.rows.map((row, i) => (
-                <li key={i} style={{ display: 'flex', alignItems: 'baseline', gap: 14, padding: '3px 0', borderTop: i ? `1px solid ${theme.line}` : 0 }}>
+                <li key={i} data-pdf-line="line" style={{ display: 'flex', alignItems: 'baseline', gap: 14, padding: '3px 0', borderTop: i ? `1px solid ${theme.line}` : 0 }}>
                   <span style={{ flex: 1, minWidth: 0 }}>{row.name}</span>
                   <span style={{ ...numeric, whiteSpace: 'normal', textAlign: 'right', maxWidth: 190, fontWeight: 800 }}>{row.portion ?? row.amount}</span>
                   <span style={{ ...numeric, width: 62, textAlign: 'right', fontSize: 13, color: theme.muted }}>{row.portion ? row.amount : ''}</span>
                 </li>
               ))
             : meal.lines.map((line, i) => (
-                <li key={i} style={{ padding: '3px 0', borderTop: i ? `1px solid ${theme.line}` : 0 }}>
+                <li key={i} data-pdf-line={breakAfter(meal.lines, i)} style={{ padding: '3px 0', borderTop: i ? `1px solid ${theme.line}` : 0 }}>
                   {line}
                 </li>
               ))}
@@ -148,7 +158,7 @@ function Cover({ doc, theme }: { doc: PlanDocument; theme: PdfTheme }) {
         overflow: 'hidden',
       }}
     >
-      <img alt="" src={coverUrl(theme)} width={COVER_ART_PX} height={COVER_PX} style={{ position: 'absolute', right: 0, top: 0, maxWidth: 'none' }} />
+      <img alt="" src={coverUrl(theme)} width={COVER_ART_PX} height={COVER_ART_HEIGHT_PX} style={{ position: 'absolute', right: 0, top: 0, maxWidth: 'none' }} />
       <h1 style={{ ...display, margin: 0, fontSize: doc.title.length > 45 ? 27 : 35, lineHeight: 1.18, color: '#ffffff', overflowWrap: 'anywhere' }}>{doc.title}</h1>
       <dl style={{ margin: 0, display: 'flex', flexWrap: 'wrap', gap: '10px 30px' }}>
         <Fact theme={theme} label="Danışan" value={doc.clientName} />
@@ -168,7 +178,7 @@ export const PlanDocumentView = forwardRef<HTMLDivElement, { doc: PlanDocument; 
           // Seçenekli planda bölüm başlığı öğün türüdür; simge başlıkta durur, seçeneklerde tekrarlanmaz.
           const byType = !/^\d+\. Gün/.test(day.heading)
           return day.meals.map((meal, index) => (
-            <div key={`${day.heading}-${index}`} data-pdf-block={index === 0 ? '' : day.heading}>
+            <div key={`${day.heading}-${index}`} data-pdf-block={index === 0 ? '' : day.heading} data-pdf-name={`${day.heading} · ${split(meal.name)[0]}`}>
               {index === 0 && <Heading text={day.heading} icon={byType ? mealIcon(day.heading) : undefined} theme={theme} />}
               <Meal meal={meal} icon={byType ? undefined : mealIcon(meal.name)} theme={theme} />
               {index === day.meals.length - 1 && day.totals && <Totals text={day.totals} theme={theme} strong />}

@@ -66,8 +66,10 @@ const dataUrl = (source: string) => `data:image/svg+xml;charset=utf-8,${encodeUR
 
 /** Kapağın sağındaki meyveler; bandın kenarlarından taşar. */
 export const COVER_ART_PX = 330
+/** Kapaktan uzundur: başlık uzayınca kapak büyür, meyveler yarıda kesilmez (fazlasını kapak gizler). */
+export const COVER_ART_HEIGHT_PX = 320
 export const coverSvg = (theme: PdfTheme) =>
-  svg(COVER_ART_PX, COVER_PX, fruit(theme, 236, 82, 114, 18) + fruit(theme, 90, 170, 48, -24) + fruit(theme, 318, 208, 40, 40))
+  svg(COVER_ART_PX, COVER_ART_HEIGHT_PX, fruit(theme, 236, 82, 114, 18) + fruit(theme, 90, 170, 48, -24) + fruit(theme, 318, 208, 40, 40))
 export const coverUrl = (theme: PdfTheme) => dataUrl(coverSvg(theme))
 
 export const fruitUrl = (theme: PdfTheme) => dataUrl(svg(40, 40, FRUITS[theme.fruit](), '-140 -140 280 280'))
